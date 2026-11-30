@@ -1,0 +1,34 @@
+$schema: 'https://json-schema.org/draft/2020-12/schema'
+$id: 'https://codexagentharness.local/schemas/harness-config.schema.yaml'
+type: object
+additionalProperties: false
+required: [schema_version, source]
+properties:
+  schema_version:
+    const: 1
+  source:
+    type: object
+    additionalProperties: false
+    required: [include]
+    properties:
+      include:
+        type: array
+        maxItems: 256
+        items: {type: string, minLength: 1, maxLength: 256}
+      exclude:
+        type: array
+        maxItems: 256
+        items: {type: string, minLength: 1, maxLength: 256}
+      development_exclusions:
+        type: array
+        uniqueItems: true
+        items:
+          type: string
+          enum: [node_modules, bin, obj, dist, cache]
+  context:
+    type: object
+    additionalProperties: false
+    properties:
+      max_depth: {type: integer, minimum: 1, maximum: 100}
+      max_nodes: {type: integer, minimum: 1, maximum: 10000}
+      include_drafts: {type: boolean}
