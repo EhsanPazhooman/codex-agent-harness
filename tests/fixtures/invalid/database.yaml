@@ -1,0 +1,18 @@
+schema_version: 1
+id: TBL-X
+type: database_table
+title: Synthetic
+description: Synthetic
+evidence: []
+status: draft
+acceptance_criteria:
+  - x
+name: x
+schema_coverage: reference_only
+columns:
+  - name: x
+    type: int
+    nullable: true
+    extra: 1
+constraints: []
+indexes: []

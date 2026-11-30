@@ -1,0 +1,102 @@
+"$id": "https://codexagentharness.local/schemas/database-table.schema.yaml"
+"$schema": "https://json-schema.org/draft/2020-12/schema"
+"additionalProperties": false
+"properties":
+  "columns":
+    "items":
+      "additionalProperties": false
+      "properties":
+        "default":
+          "type": "string"
+        "name":
+          "type": "string"
+        "nullable":
+          "type": "boolean"
+        "type":
+          "type": "string"
+      "required":
+        - "name"
+        - "type"
+        - "nullable"
+      "type": "object"
+    "type": "array"
+  "constraints":
+    "items":
+      "additionalProperties": false
+      "properties":
+        "columns":
+          "items":
+            "type": "string"
+          "type": "array"
+        "details":
+          "type": "string"
+        "name":
+          "type": "string"
+        "type":
+          "enum":
+            - "primary_key"
+            - "foreign_key"
+            - "unique"
+            - "check"
+      "required":
+        - "type"
+        - "columns"
+      "type": "object"
+    "type": "array"
+  "description":
+    "minLength": 1
+    "type": "string"
+  "evidence":
+    "items":
+      "$ref": "https://codexagentharness.local/schemas/evidence.schema.yaml"
+    "type": "array"
+  "id":
+    "pattern": "^TBL-[A-Z0-9-]+$"
+    "type": "string"
+  "indexes":
+    "items":
+      "additionalProperties": false
+      "properties":
+        "columns":
+          "items":
+            "type": "string"
+          "type": "array"
+        "name":
+          "type": "string"
+        "unique":
+          "type": "boolean"
+      "required":
+        - "columns"
+      "type": "object"
+    "type": "array"
+  "name":
+    "type": "string"
+  "schema":
+    "type": "string"
+  "schema_coverage":
+    "enum":
+      - "reference_only"
+      - "mapping_only"
+      - "ddl_reviewed"
+      - "deployed_metadata_reviewed"
+  "schema_version":
+    "const": 1
+    "type": "integer"
+  "title":
+    "minLength": 1
+    "type": "string"
+  "type":
+    "const": "database_table"
+"required":
+  - "schema_version"
+  - "id"
+  - "type"
+  - "title"
+  - "description"
+  - "evidence"
+  - "name"
+  - "schema_coverage"
+  - "columns"
+  - "constraints"
+  - "indexes"
+"type": "object"

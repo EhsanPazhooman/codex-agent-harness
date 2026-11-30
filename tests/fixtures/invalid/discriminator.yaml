@@ -1,0 +1,9 @@
+schema_version: 1
+id: REQ-EXAMPLE
+type: unknown
+title: Synthetic
+description: Synthetic
+evidence: []
+status: draft
+acceptance_criteria:
+  - x

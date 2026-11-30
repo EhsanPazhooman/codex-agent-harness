@@ -1,0 +1,5 @@
+kind: ddl_review
+path: synthetic/example.txt
+hash: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+result: inconclusive
+details: Synthetic test data; no observation claimed.

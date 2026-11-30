@@ -1,0 +1,7 @@
+schema_version: 1
+id: PRJ-EXAMPLE
+type: project
+title: Synthetic fixture
+description: Synthetic test data only.
+evidence: []
+scope_summary: Synthetic scope

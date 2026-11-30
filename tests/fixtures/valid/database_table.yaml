@@ -1,0 +1,11 @@
+schema_version: 1
+id: TBL-EXAMPLE
+type: database_table
+title: Synthetic fixture
+description: Synthetic test data only.
+evidence: []
+name: example
+schema_coverage: reference_only
+columns: []
+constraints: []
+indexes: []

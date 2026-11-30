@@ -1,0 +1,8 @@
+schema_version: 1
+id: PROC-EXAMPLE
+type: procedure
+title: Synthetic fixture
+description: Synthetic test data only.
+evidence: []
+name: example
+parameters: []

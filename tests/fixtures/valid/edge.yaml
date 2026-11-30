@@ -1,0 +1,5 @@
+from: FEAT-EXAMPLE
+relation: SPECIFIED_BY
+to: REQ-EXAMPLE
+origin: semantic_review
+evidence: []

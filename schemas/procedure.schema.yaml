@@ -1,0 +1,47 @@
+"$id": "https://codexagentharness.local/schemas/procedure.schema.yaml"
+"$schema": "https://json-schema.org/draft/2020-12/schema"
+"additionalProperties": false
+"properties":
+  "description":
+    "minLength": 1
+    "type": "string"
+  "evidence":
+    "items":
+      "$ref": "https://codexagentharness.local/schemas/evidence.schema.yaml"
+    "type": "array"
+  "id":
+    "pattern": "^PROC-[A-Z0-9-]+$"
+    "type": "string"
+  "name":
+    "type": "string"
+  "parameters":
+    "items":
+      "additionalProperties": false
+      "properties":
+        "name":
+          "type": "string"
+        "type":
+          "type": "string"
+      "required":
+        - "name"
+        - "type"
+      "type": "object"
+    "type": "array"
+  "schema_version":
+    "const": 1
+    "type": "integer"
+  "title":
+    "minLength": 1
+    "type": "string"
+  "type":
+    "const": "procedure"
+"required":
+  - "schema_version"
+  - "id"
+  - "type"
+  - "title"
+  - "description"
+  - "evidence"
+  - "name"
+  - "parameters"
+"type": "object"

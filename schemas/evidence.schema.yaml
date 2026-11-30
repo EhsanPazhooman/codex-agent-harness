@@ -1,0 +1,64 @@
+"$id": "https://codexagentharness.local/schemas/evidence.schema.yaml"
+"$schema": "https://json-schema.org/draft/2020-12/schema"
+"additionalProperties": false
+"allOf":
+  - "if":
+      "properties":
+        "kind":
+          "enum":
+            - "test_run"
+            - "runtime_observation"
+      "required":
+        - "kind"
+    "then":
+      "properties":
+        "inputs":
+          "minItems": 1
+          "type": "array"
+      "required":
+        - "inputs"
+"properties":
+  "details":
+    "type": "string"
+  "hash":
+    "pattern": "^sha256:[0-9a-f]{64}$"
+    "type": "string"
+  "inputs":
+    "items":
+      "additionalProperties": false
+      "properties":
+        "hash":
+          "pattern": "^sha256:[0-9a-f]{64}$"
+          "type": "string"
+        "path":
+          "minLength": 1
+          "type": "string"
+      "required":
+        - "path"
+        - "hash"
+      "type": "object"
+    "type": "array"
+  "kind":
+    "enum":
+      - "source_review"
+      - "ddl_review"
+      - "test_run"
+      - "runtime_observation"
+  "path":
+    "minLength": 1
+    "type": "string"
+  "result":
+    "enum":
+      - "supports"
+      - "partial"
+      - "refutes"
+      - "inconclusive"
+  "symbol":
+    "type": "string"
+"required":
+  - "kind"
+  - "path"
+  - "hash"
+  - "result"
+  - "details"
+"type": "object"

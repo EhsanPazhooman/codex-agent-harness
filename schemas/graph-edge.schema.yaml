@@ -1,0 +1,43 @@
+"$id": "https://codexagentharness.local/schemas/graph-edge.schema.yaml"
+"$schema": "https://json-schema.org/draft/2020-12/schema"
+"additionalProperties": false
+"properties":
+  "evidence":
+    "items":
+      "$ref": "https://codexagentharness.local/schemas/evidence.schema.yaml"
+    "type": "array"
+  "from":
+    "minLength": 1
+    "type": "string"
+  "origin":
+    "enum":
+      - "structural_analysis"
+      - "semantic_review"
+  "relation":
+    "enum":
+      - "CONTAINS"
+      - "SPECIFIED_BY"
+      - "EXPOSED_BY"
+      - "IMPLEMENTED_AT"
+      - "DEFINED_AT"
+      - "DECLARED_IN"
+      - "IMPORTS"
+      - "DEPENDS_ON"
+      - "MAPS_TO"
+      - "MAPPING_OF"
+      - "MAPS_COLUMN_IN"
+      - "MODIFIES"
+      - "VERIFIED_BY"
+      - "TESTED_BY"
+      - "READS"
+      - "WRITES"
+  "to":
+    "minLength": 1
+    "type": "string"
+"required":
+  - "from"
+  - "relation"
+  - "to"
+  - "origin"
+  - "evidence"
+"type": "object"

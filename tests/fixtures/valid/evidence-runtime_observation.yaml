@@ -1,0 +1,8 @@
+kind: runtime_observation
+path: synthetic/example.txt
+hash: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+result: inconclusive
+details: Synthetic test data; no observation claimed.
+inputs:
+  - path: synthetic/input.txt
+    hash: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa

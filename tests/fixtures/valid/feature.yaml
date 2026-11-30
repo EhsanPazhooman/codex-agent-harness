@@ -1,0 +1,6 @@
+schema_version: 1
+id: FEAT-EXAMPLE
+type: feature
+title: Synthetic fixture
+description: Synthetic test data only.
+evidence: []

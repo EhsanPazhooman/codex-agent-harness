@@ -1,0 +1,5 @@
+kind: test_run
+path: ../unsafe
+hash: placeholder
+result: supports
+details: Synthetic

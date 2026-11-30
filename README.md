@@ -2,7 +2,7 @@
 
 Codex Agent Harness is intended to be a lightweight local framework supporting software development with Native Codex. It is not an AI runtime, an independent coding agent, a web application, a cloud service, or a replacement for Native Codex. Its deterministic core will not invoke AI models directly.
 
-This repository implements IP-01 and IP-02 infrastructure for configuration, YAML and secure file access, subject to independent re-review. See `docs/IP-02-partial.md` for contracts, configurable development exclusions, and security limitations. Knowledge management, analysis, synchronization, installation, and other future capabilities are not implemented. The package name is proposed; npm registration or availability has not been verified. The package is private and is not published by this work.
+This repository implements IP-01 and IP-02 infrastructure and IP-03 data contracts. IP-03 corrective work is pending independent re-review. Complete graph contract validation enforces lexical endpoint kinds; persistence readiness is a separate check. See `docs/IP-02-partial.md`, `docs/semantic-contract.md`, and `docs/data-contracts.md`. Knowledge management, analysis, synchronization, installation, and other future capabilities are not implemented. The package is private and is not published by this work.
 
 ## Development
 
@@ -22,7 +22,7 @@ The CLI also accepts `-h` and `-v`. No arguments show help. `--json` emits exact
 
 ## Design and toolchain decisions
 
-The intended modular monolith dependency direction is CLI/application orchestration → domain core → shared types and infrastructure. Shared contracts are independent of orchestration and filesystem access. No domain modules are implemented yet. Native Codex remains responsible for semantic analysis; no model integration is included.
+The intended modular monolith dependency direction is CLI/application orchestration → domain core → shared types and infrastructure. Shared contracts are independent of orchestration and filesystem access. Native Codex remains responsible for semantic analysis; no model integration is included.
 
 Node 24 is an LTS line. TypeScript uses strict checking, Node16 module resolution and CommonJS output for straightforward Node CLI execution; ES2022 syntax is supported by the baseline. Build output is isolated in `dist`. The Node built-in test runner exercises the compiled program without a third-party testing framework. TypeScript and Node type definitions are development dependencies; `yaml` and `ajv` are runtime dependencies. The lockfile pins the dependency tree for `npm ci`. Tests build first so they cannot accidentally exercise stale output.
 

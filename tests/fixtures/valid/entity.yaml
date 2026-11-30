@@ -1,0 +1,9 @@
+schema_version: 1
+id: ENT-EXAMPLE
+type: entity
+title: Synthetic fixture
+description: Synthetic test data only.
+evidence: []
+properties:
+  - name: value
+    type: string

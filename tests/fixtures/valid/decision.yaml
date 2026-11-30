@@ -1,0 +1,8 @@
+schema_version: 1
+id: DEC-EXAMPLE
+type: decision
+title: Synthetic fixture
+description: Synthetic test data only.
+evidence: []
+rationale: Synthetic rationale
+consequences: []

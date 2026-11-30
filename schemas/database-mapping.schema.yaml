@@ -1,0 +1,38 @@
+"$id": "https://codexagentharness.local/schemas/database-mapping.schema.yaml"
+"$schema": "https://json-schema.org/draft/2020-12/schema"
+"additionalProperties": false
+"properties":
+  "column":
+    "type": "string"
+  "description":
+    "minLength": 1
+    "type": "string"
+  "details":
+    "type": "string"
+  "evidence":
+    "items":
+      "$ref": "https://codexagentharness.local/schemas/evidence.schema.yaml"
+    "type": "array"
+  "id":
+    "pattern": "^MAP-[A-Z0-9-]+$"
+    "type": "string"
+  "property":
+    "type": "string"
+  "schema_version":
+    "const": 1
+    "type": "integer"
+  "title":
+    "minLength": 1
+    "type": "string"
+  "type":
+    "const": "database_mapping"
+"required":
+  - "schema_version"
+  - "id"
+  - "type"
+  - "title"
+  - "description"
+  - "evidence"
+  - "property"
+  - "column"
+"type": "object"

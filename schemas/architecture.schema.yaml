@@ -1,0 +1,35 @@
+"$id": "https://codexagentharness.local/schemas/architecture.schema.yaml"
+"$schema": "https://json-schema.org/draft/2020-12/schema"
+"additionalProperties": false
+"properties":
+  "description":
+    "minLength": 1
+    "type": "string"
+  "evidence":
+    "items":
+      "$ref": "https://codexagentharness.local/schemas/evidence.schema.yaml"
+    "type": "array"
+  "id":
+    "pattern": "^ARCH-[A-Z0-9-]+$"
+    "type": "string"
+  "layers":
+    "items":
+      "type": "string"
+    "type": "array"
+  "schema_version":
+    "const": 1
+    "type": "integer"
+  "title":
+    "minLength": 1
+    "type": "string"
+  "type":
+    "const": "architecture"
+"required":
+  - "schema_version"
+  - "id"
+  - "type"
+  - "title"
+  - "description"
+  - "evidence"
+  - "layers"
+"type": "object"

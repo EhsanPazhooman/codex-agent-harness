@@ -1,0 +1,8 @@
+schema_version: 1
+id: ARCH-EXAMPLE
+type: architecture
+title: Synthetic fixture
+description: Synthetic test data only.
+evidence: []
+layers:
+  - core

@@ -1,0 +1,45 @@
+"$id": "https://codexagentharness.local/schemas/requirement.schema.yaml"
+"$schema": "https://json-schema.org/draft/2020-12/schema"
+"additionalProperties": false
+"properties":
+  "acceptance_criteria":
+    "items":
+      "minLength": 1
+      "type": "string"
+    "minItems": 1
+    "type": "array"
+  "description":
+    "minLength": 1
+    "type": "string"
+  "evidence":
+    "items":
+      "$ref": "https://codexagentharness.local/schemas/evidence.schema.yaml"
+    "type": "array"
+  "id":
+    "pattern": "^REQ-[A-Z0-9-]+$"
+    "type": "string"
+  "schema_version":
+    "const": 1
+    "type": "integer"
+  "status":
+    "enum":
+      - "draft"
+      - "approved"
+      - "implemented"
+      - "verified"
+      - "deprecated"
+  "title":
+    "minLength": 1
+    "type": "string"
+  "type":
+    "const": "requirement"
+"required":
+  - "schema_version"
+  - "id"
+  - "type"
+  - "title"
+  - "description"
+  - "evidence"
+  - "status"
+  - "acceptance_criteria"
+"type": "object"
