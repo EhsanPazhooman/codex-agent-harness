@@ -1,0 +1,14 @@
+node_modules/
+dist/
+*.tsbuildinfo
+npm-debug.log*
+.env
+.env.*
+!.env.example
+.npmrc
+*.pem
+*.key
+*.tmp
+*.temp
+*.log
+.npm/
