@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased — IP-05-R01 independent review
+
+- Targeted corrective review approved checkpoint preparation and closed F-01/F-02. Independent unprivileged Linux verification passed 133/133 tests, 288/288 verification matrix cases and all three bounded-memory regressions. Final acceptance awaits Node 24 CI on Ubuntu, Windows and macOS for the exact checkpoint and explicit developer approval.
+- Record open high-priority TD-001 for shared YAML serialization resource hardening before broader untrusted persistence and Sync use. The prior review and pending-status entries below are historical.
+
+## Unreleased — IP-05-R01
+
+- Apply aggregate UTF-8 evidence and reference budgets before YAML serialization and inventory validation; preserve the exact final YAML size check. Corrective independent review and subsequent cross-platform CI remain pending.
+
+## Unreleased — IP-05
+
+- Add read-only evidence byte freshness and conditional Knowledge/Graph verification, with bounded diagnostics and explicit context limitations. Independent review and subsequent cross-platform CI are pending.
+- Owner accepted IP-04-C including R01 at a68cf11; GitHub Actions run 46610108469 succeeded. Earlier pending statements below are historical.
+
 ## Unreleased — IP-04-C-R01
 
 - Reject impossible positive coverage counts for conservatively provable empty scopes; clarify trusted schema initialization reads. Targeted independent corrective review approved and F-01/F-02 closed; final acceptance awaits Node 24 cross-platform CI and explicit developer approval.

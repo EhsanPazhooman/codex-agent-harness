@@ -1,6 +1,6 @@
 # Source awareness: IP-04-A implementation
 
-IP-04-A discovery and Inventory, including R01–R04, were accepted by the project owner. IP-04-B snapshot validation and read-only comparison were accepted by the developer at checkpoint 36c456f. IP-04-C coverage passed targeted independent corrective review and is ready for a checkpoint; final acceptance awaits successful Node 24 CI on Ubuntu, Windows and macOS followed by explicit developer approval.
+IP-04-A discovery and Inventory, including R01–R04, were accepted by the project owner. IP-04-B snapshot validation and read-only comparison were accepted by the developer at checkpoint 36c456f. IP-04-C coverage including R01 was accepted at checkpoint a68cf11 after successful Node 24 CI; see `DEVELOPMENT-STATE.md` for the acceptance and review history.
 
 ## APIs and responsibilities
 

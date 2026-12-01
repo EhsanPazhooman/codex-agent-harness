@@ -1,5 +1,7 @@
 # Contract validation API
 
+IP-05 transient freshness and verification result types and APIs are documented in `evidence-verification.md`. They introduce no writable Knowledge, Graph, or evidence fields.
+
 Import contracts from `dist/contracts/models`, `dist/contracts/identities`, and `dist/contracts/relations`; import validators from `dist/validation/validator` and `SchemaRegistry` from `dist/validation/registry`. Validators return validated copies or throw `InfrastructureError` with sanitized diagnostics. `validateKnowledgeRecord`, `validateKnowledgeRecordType`, `validateEvidence`, `validateGraphEdge`, `validateGraphDocument`, and `validateKnowledgeYaml` accept unknown data. Graph validation infers endpoint kinds lexically and enforces the relation registry; it does not resolve project references. The optional expected origin requires every edge to use that origin. `parseIdentity` and `makeIdentity` validate lexical identities without filesystem access. `relationDefinition` returns undefined for unknown names and `permitsEndpoints` returns false for invalid names or kinds.
 
 `SchemaRegistry.validateSchemaOnly` is an explicitly schema-only check: it does not enforce domain paths, graph identities, or endpoint rules. It returns a boolean, never exposes mutable Ajv validators, and cannot replace the complete domain APIs. The previous raw `get` API has been removed. Compiled schema validators are reused internally. The schema-only check also rejects non-JSON-compatible objects.

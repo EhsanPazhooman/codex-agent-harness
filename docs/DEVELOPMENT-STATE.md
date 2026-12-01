@@ -1,5 +1,13 @@
 # Development state — 2026-12-01
 
+IP-05-R01 passed targeted independent corrective review; F-01 and F-02 are closed. The review confirmed 133/133 tests and 288/288 verification matrix cases on unprivileged Linux with Node 22.16.0/npm 10.9.2, plus all three bounded-memory regressions and early rejection across all four APIs. See `reviews/IP-05-R01-REVIEW.md` for evidence and limitations. IP-05 is ready for checkpoint preparation; final acceptance requires successful Node 24 CI on Ubuntu, Windows, and macOS for the exact checkpoint, followed by explicit developer approval. This targeted review is not a comprehensive security audit.
+
+**TD-001 — Shared YAML Serialization Resource Hardening**: Open, High priority. Module: `src/infrastructure/yaml.ts`. The shared serializer constructs its output before enforcing the serialized byte limit. IP-05-R01 bounds evidence inputs but does not resolve this infrastructure issue for other consumers. Resolution gate: before broader untrusted persistence and Sync use; reassess when subsequent packages introduce new relevant input paths.
+
+Historical finding: IP-05 independent review requested changes for early evidence byte and reference limits. IP-05-R01 added a shared early budget guard and bounded regressions. The initial review reported 127/127 tests and 288 precedence assertions passing on unprivileged Linux Node 22.16.0/npm 10.9.2; its resource findings blocked acceptance until the corrective review above.
+
+The project owner accepted IP-04-C including R01 on `main` at `a68cf11fd8c28253206d91cceae5dd1c820d87e2`. GitHub Actions CI run `46610108469` completed successfully for that SHA. The owner reports Node 24.22.3/npm 11.19.1: Ubuntu 121 passed, Windows 112 passed and 9 skipped, macOS 117 passed and 4 skipped; all four R01 regression tests passed on each platform. The earlier checkpoint-preparation statements below are historical.
+
 The project owner formally accepted IP-04-A and R01–R04 on main at checkpoint `08d5aa2a9173fe706ec59bd0668207c2a3f8511b` (implementation `298f02cbf697eb511afb2186106c4eb950faf15e`). GitHub Actions run `46587421900` succeeded on Node 24 across Ubuntu, Windows and macOS. R03 targeted independent review closed F-01/F-02; this acceptance is not a comprehensive security audit. See `reviews/IP-04-A-R03-REVIEW.md` for historical evidence.
 
 Historical review: IP-04-B-R01 passed targeted independent corrective review; F-01, F-02 and F-03 are closed. The independent Linux run as an unprivileged user passed 111/111 tests without skips on Node 22.16.0 and npm 10.9.2. See `reviews/IP-04-B-R01-REVIEW.md` for the decision, negative controls and limitations. That review preceded the checkpoint and final acceptance recorded below.
