@@ -96,12 +96,27 @@ test('validation rejects impossible source observations', async t=>{
  const p=await fixture(t); await put(p,'x.txt','x'); const result=await scanSourceInventory(await resolveProjectRoot(p),scope);
  for(const mutate of [v=>{v.files[0].path='x.png';v.files[0].language='unknown';},v=>v.files[0].size_bytes=1048577,v=>{v.files[0].read_status='hashed';delete v.files[0].hash;},v=>v.issues.push({code:'directory_failure',path:'x'}),v=>{v.files[0].path='\ud800';}]){const v=JSON.parse(JSON.stringify(result));mutate(v);assert.throws(()=>validateSourceInventory(v));}
 });
-test('POSIX invalid UTF-8 filenames and special files are never opened as source', async t=>{
- if(process.platform==='win32'){t.skip('POSIX byte names and FIFO are unavailable on Windows');return;}
- const {execFileSync}=require('node:child_process'); const p=await fixture(t); await fs.writeFile(Buffer.concat([Buffer.from(p+path.sep),Buffer.from([0xff])]),'x');
- try {execFileSync('mkfifo',[path.join(p,'pipe')]);} catch {t.skip('mkfifo unavailable');return;}
+test('invalid UTF-8 filenames are never opened as source', async t=>{
+ if(process.platform==='win32'){t.skip('raw POSIX byte filenames are unavailable on Windows');return;}
+ const p=await fixture(t), name=Buffer.from([0xff]);
+ try {await fs.writeFile(Buffer.concat([Buffer.from(p+path.sep),name]),'x');}
+ catch(e) {if(e.code==='EILSEQ'){t.skip('filesystem rejects invalid UTF-8 filename bytes: EILSEQ');return;} throw e;}
+ assert.ok((await fs.readdir(p,{encoding:'buffer'})).some(entry=>entry.equals(name)), 'directory must expose the raw-byte filename');
  const reads=[]; const result=await scanSourceInventory(await resolveProjectRoot(p),scope,{beforeRead:f=>reads.push(f)});
- assert.equal(result.complete,false); assert.equal(result.exclusions.unsafe,1); assert.equal(result.exclusions.nonregular,1); assert.deepEqual(reads,[]);
+ assert.equal(result.complete,false); assert.equal(result.exclusions.unsafe,1); assert.deepEqual(result.issues,[{code:'unsafe_path'}]); assert.deepEqual(result.files,[]); assert.deepEqual(reads,[]);
+});
+test('POSIX FIFO special files are never opened as source', async t=>{
+ if(process.platform==='win32'){t.skip('POSIX FIFO is unavailable on Windows');return;}
+ const {spawnSync}=require('node:child_process'); const p=await fixture(t);
+ const mk=spawnSync('mkfifo',[path.join(p,'pipe')],{timeout:3000,encoding:'utf8'});
+ assert.ifError(mk.error); assert.equal(mk.status,0,`mkfifo failed: ${mk.stderr}`);
+ const code=`const assert=require('node:assert/strict');
+ const {scanSourceInventory}=require(${JSON.stringify(require.resolve('../dist/source/inventory'))});
+ const {resolveProjectRoot}=require(${JSON.stringify(require.resolve('../dist/infrastructure/paths'))});
+ (async()=>{const reads=[]; const result=await scanSourceInventory(await resolveProjectRoot(process.argv[1]),{include:['**'],exclude:[]},{beforeRead:f=>reads.push(f)});
+ assert.equal(result.complete,true); assert.equal(result.exclusions.nonregular,1); assert.deepEqual(result.files,[]); assert.deepEqual(reads,[]);})().catch(e=>{console.error(e);process.exitCode=1;});`;
+ const child=spawnSync(process.execPath,['-e',code,p],{timeout:5000,encoding:'utf8'});
+ assert.ifError(child.error); assert.equal(child.status,0,`FIFO scan failed: ${child.stderr}`);
 });
 test('outside directory link is never traversed when link creation is available', async t=>{
  const p=await fixture(t), external=await fixture(t); await put(external,'outside.txt','x');

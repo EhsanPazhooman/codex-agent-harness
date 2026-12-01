@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — IP-04-A-R04
+
+- Split invalid-byte filename and FIFO Inventory tests, detecting unsupported filename creation and bounding FIFO scans. Cross-platform acceptance remains pending successful CI.
+
 ## Unreleased — IP-04-A-R03
 
 - Reject unquoted YAML merge-key spelling and validate Inventory issue ordering; independent review remains pending.

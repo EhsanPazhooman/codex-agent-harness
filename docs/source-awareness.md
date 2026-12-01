@@ -43,6 +43,8 @@ An ambiguous `FILE_NOT_FOUND` from the existing resolver can mean an inaccessibl
 
 Filename bytes are decoded as strict UTF-8 while preserving a leading U+FEFF as a filename character; they are not Unicode-normalized. This is separate from hashing content bytes, where a BOM remains part of the hash. Case-collision tests probe actual filesystem capability and run synthetic comparison checks separately; a synthetic check is not evidence that a real collision fixture ran.
 
+The invalid UTF-8 filename and FIFO tests run independently. The filename test skips when the filesystem rejects fixture creation with `EILSEQ`; the FIFO scan runs in a time-limited child process. Both skip on Windows. The macOS CI failure at `298f02cbf697eb511afb2186106c4eb950faf15e` occurred while creating the invalid-byte fixture, before scanning. Cross-platform acceptance remains pending successful CI with these test changes.
+
 `complete` does not prove that an arbitrary path is absent even in a gap-free scan. For example, a binary `a.txt` with absent `b.txt` can produce the same empty Inventory and binary count as absent `a.txt` with binary `b.txt`. Aggregate exclusions intentionally do not record protected filenames. IP-04-B must obtain authorized, path-specific absence evidence or report unresolved; Inventory membership and aggregate counts alone cannot justify `deleted`. The current 1 MiB and 10,000-node persistence limits still apply to later stages; no data is silently truncated.
 
 After these corrections, a Windows Node v24.16.0 synthetic scan of 13 directories and 120 files (52,800 bytes) discovered and hashed all 120 files in 328.34 ms. This observation is not a performance guarantee.
