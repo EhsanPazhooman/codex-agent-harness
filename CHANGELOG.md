@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased — IP-04-C-R01
+
+- Reject impossible positive coverage counts for conservatively provable empty scopes; clarify trusted schema initialization reads. Targeted independent corrective review approved and F-01/F-02 closed; final acceptance awaits Node 24 cross-platform CI and explicit developer approval.
+
+## Unreleased — IP-04-C
+
+- Added read-only source coverage calculation, a strict local schema and validators; R01 targeted corrective review approved. Final developer acceptance remains pending.
+- Developer accepted IP-04-B including R01 at 36c456f; GitHub Actions run 46600950461 succeeded on the checkpoint. Earlier pending statements are historical.
+- Record GitHub Actions Node 20 runtime deprecation warnings for future CI maintenance; no workflow changes in this phase.
+
 ## Unreleased — IP-04-B-R01
 
 - Prevent deletion claims for paths affected by discovery gaps or inaccessible candidate metadata; fix permission fixture cleanup and bound FIFO verification. Targeted independent corrective review approved; F-01, F-02 and F-03 closed. Final developer acceptance remains pending Node 24 CI on Ubuntu, Windows and macOS and explicit developer approval.

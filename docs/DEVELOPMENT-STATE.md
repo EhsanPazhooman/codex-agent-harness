@@ -2,9 +2,15 @@
 
 The project owner formally accepted IP-04-A and R01–R04 on main at checkpoint `08d5aa2a9173fe706ec59bd0668207c2a3f8511b` (implementation `298f02cbf697eb511afb2186106c4eb950faf15e`). GitHub Actions run `46587421900` succeeded on Node 24 across Ubuntu, Windows and macOS. R03 targeted independent review closed F-01/F-02; this acceptance is not a comprehensive security audit. See `reviews/IP-04-A-R03-REVIEW.md` for historical evidence.
 
-IP-04-B-R01 passed targeted independent corrective review; F-01, F-02 and F-03 are closed. The independent Linux run as an unprivileged user passed 111/111 tests without skips on Node 22.16.0 and npm 10.9.2. See `reviews/IP-04-B-R01-REVIEW.md` for the decision, negative controls and limitations. IP-04-B is ready for a checkpoint commit; final developer acceptance remains pending successful Node 24 CI on Ubuntu, Windows and macOS for the checkpoint and explicit developer approval. No commit or push was made by the implementation agent.
+Historical review: IP-04-B-R01 passed targeted independent corrective review; F-01, F-02 and F-03 are closed. The independent Linux run as an unprivileged user passed 111/111 tests without skips on Node 22.16.0 and npm 10.9.2. See `reviews/IP-04-B-R01-REVIEW.md` for the decision, negative controls and limitations. That review preceded the checkpoint and final acceptance recorded below.
 
-IP-04-B does not accept or write baselines; its contract, context assumptions and absence limits are documented in `source-awareness.md`. IP-04-C and subsequent packages remain pending. The targeted approval is not a comprehensive security audit.
+IP-04-B does not accept or write baselines; its contract, context assumptions and absence limits are documented in `source-awareness.md`. IP-04-C-R01 passed targeted independent corrective review; F-01 and F-02 are closed. IP-04-C is ready for checkpoint preparation; final developer acceptance requires successful Node 24 CI on Ubuntu, Windows and macOS for the checkpoint followed by explicit developer approval; IP-05 and subsequent packages remain pending. The targeted approval is not a comprehensive security audit.
+
+The project owner formally accepted IP-04-B including R01 at main checkpoint `36c456fb17f944daddf3384bb76bc18a98ab4a9e`. GitHub Actions run `46600950461` completed successfully for that SHA; the owner reports Node 24.22.3/npm 11.19.1 with Ubuntu 111/111, Windows 102 passed/9 skipped, macOS 107 passed/4 skipped, and typecheck/build/CLI smoke passing on each. IP-04-C is implemented in the working tree and its R01 corrective review is approved; no commit or push was made.
+
+Independent IP-04-C initial review requested this correction; its Linux Node 22.16.0/npm 10.9.2 full suite passed 117/117 without skips under an unprivileged user. The subsequent R01 corrective review approved checkpoint preparation: its independent unprivileged Linux Node 22.16.0/npm 10.9.2 full suite passed 121/121 without skips, and before/after regressions confirmed the correction. See `reviews/IP-04-C-R01-REVIEW.md`. This is not a comprehensive security audit or final developer acceptance.
+
+GitHub Actions Node 20 runtime deprecation warnings are future CI maintenance; no workflow changes are included here.
 
 ## Historical state before developer acceptance
 
