@@ -2,7 +2,7 @@
 
 Codex Agent Harness is intended to be a lightweight local framework supporting software development with Native Codex. It is not an AI runtime, an independent coding agent, a web application, a cloud service, or a replacement for Native Codex. Its deterministic core will not invoke AI models directly.
 
-This repository implements IP-01 and IP-02 infrastructure and IP-03 data contracts. IP-03 corrective work is pending independent re-review. Complete graph contract validation enforces lexical endpoint kinds; persistence readiness is a separate check. See `docs/IP-02-partial.md`, `docs/semantic-contract.md`, and `docs/data-contracts.md`. Knowledge management, analysis, synchronization, installation, and other future capabilities are not implemented. The package is private and is not published by this work.
+This repository implements IP-01 and IP-02 infrastructure, IP-03 data contracts, and the IP-04-A source Inventory stage. IP-04 remains incomplete: Snapshot, comparison, and Coverage are future stages. IP-04-A-R02 also checks root integrity on exceptional paths; independent corrective re-review and cross-platform verification are pending. See `docs/source-awareness.md` for the Inventory APIs and limitations. IP-03 corrective work is pending independent re-review. Complete graph contract validation enforces lexical endpoint kinds; persistence readiness is a separate check. See `docs/IP-02-partial.md`, `docs/semantic-contract.md`, and `docs/data-contracts.md`. Knowledge management, analysis, synchronization, installation, and other future capabilities are not implemented. The package is private and is not published by this work.
 
 ## Development
 

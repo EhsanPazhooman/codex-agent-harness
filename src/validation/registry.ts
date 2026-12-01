@@ -7,7 +7,7 @@ import { InfrastructureError } from '../infrastructure/errors';
 import { PREFIXES, type RecordType } from '../contracts/models';
 
 export const SCHEMA_IDS: Readonly<Record<RecordType, string>> = Object.freeze(Object.fromEntries(Object.keys(PREFIXES).map(t => [t, t.replace(/_/g, '-')])) as Record<RecordType, string>);
-export const ASSETS = Object.freeze(['harness-config', 'evidence', ...Object.values(SCHEMA_IDS), 'graph-edge', 'graph'] as const);
+export const ASSETS = Object.freeze(['harness-config', 'evidence', ...Object.values(SCHEMA_IDS), 'graph-edge', 'graph', 'source-inventory'] as const);
 const base = 'https://codexagentharness.local/schemas/';
 /** Registry accepts only shipped assets at the fixed package location. */
 export class SchemaRegistry {

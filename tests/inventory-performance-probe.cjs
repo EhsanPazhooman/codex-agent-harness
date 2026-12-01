@@ -1,0 +1,5 @@
+﻿const fs=require('node:fs/promises'), os=require('node:os'), path=require('node:path');
+const {performance}=require('node:perf_hooks');
+const {resolveProjectRoot}=require('../dist/infrastructure/paths');
+const {scanSourceInventory}=require('../dist/source/inventory');
+(async()=>{const p=await fs.mkdtemp(path.join(os.tmpdir(),'ip04-perf-'));try{const bytes=Buffer.from('synthetic source data\n'.repeat(20));for(let d=0;d<12;d++){const dir=path.join(p,`dir${d}`);await fs.mkdir(dir);for(let f=0;f<10;f++)await fs.writeFile(path.join(dir,`file${f}.ts`),bytes);}const root=await resolveProjectRoot(p), start=performance.now();const inventory=await scanSourceInventory(root,{include:['**'],exclude:[]});console.log(JSON.stringify({platform:process.platform,node:process.version,directories:13,files:120,source_bytes:bytes.length*120,discovered:inventory.files.length,hashed:inventory.files.filter(x=>x.read_status==='hashed').length,elapsed_ms:Math.round((performance.now()-start)*100)/100}));}finally{await fs.rm(p,{recursive:true,force:true});}})().catch(e=>{console.error(e);process.exitCode=1;});

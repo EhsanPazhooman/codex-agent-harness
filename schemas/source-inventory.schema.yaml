@@ -1,0 +1,63 @@
+﻿$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://codexagentharness.local/schemas/source-inventory.schema.yaml
+type: object
+additionalProperties: false
+required: [schema_version, scope, scope_fingerprint, complete, files, exclusions, issues]
+properties:
+  schema_version: {const: 1}
+  scope:
+    type: object
+    additionalProperties: false
+    required: [include, exclude, development_exclusions]
+    properties:
+      include: {type: array, items: {type: string}}
+      exclude: {type: array, items: {type: string}}
+      development_exclusions:
+        type: array
+        items: {enum: [node_modules, bin, obj, dist, cache]}
+  scope_fingerprint: {$ref: '#/$defs/hash'}
+  complete: {type: boolean}
+  files:
+    type: array
+    items:
+      type: object
+      additionalProperties: false
+      required: [path, language, read_status]
+      properties:
+        path: {type: string, minLength: 1}
+        language: {enum: [csharp, javascript, typescript, vue, sql, json, yaml, xml, markdown, text, unknown]}
+        read_status: {enum: [hashed, unreadable, oversized, disappeared, unresolved]}
+        size_bytes: {type: integer, minimum: 0}
+        hash: {$ref: '#/$defs/hash'}
+      allOf:
+        - if:
+            properties: {read_status: {const: hashed}}
+            required: [read_status]
+          then: {properties: {hash: {}, size_bytes: {}}, required: [hash, size_bytes]}
+          else: {not: {properties: {hash: {}}, required: [hash]}}
+  exclusions:
+    type: object
+    additionalProperties: false
+    required: [mandatory, development, configured, not_included, binary, unsafe, linked, nonregular]
+    properties:
+      mandatory: {$ref: '#/$defs/count'}
+      development: {$ref: '#/$defs/count'}
+      configured: {$ref: '#/$defs/count'}
+      not_included: {$ref: '#/$defs/count'}
+      binary: {$ref: '#/$defs/count'}
+      unsafe: {$ref: '#/$defs/count'}
+      linked: {$ref: '#/$defs/count'}
+      nonregular: {$ref: '#/$defs/count'}
+  issues:
+    type: array
+    items:
+      type: object
+      additionalProperties: false
+      required: [code]
+      properties:
+        code: {enum: [directory_inaccessible, directory_disappeared, directory_failure, entry_unresolved, unsafe_path, case_collision]}
+        path: {type: string, minLength: 1}
+$defs:
+  hash: {type: string, pattern: '^sha256:[0-9a-f]{64}$'}
+  count: {type: integer, minimum: 0}
+

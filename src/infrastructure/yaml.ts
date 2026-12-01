@@ -69,7 +69,7 @@ export function parseYaml(text: string): JsonValue {
     if (isAlias(node) || node.anchor || node.tag) return invalid();
     if (isMap(node)) {
       for (const pair of node.items) {
-        if (!isScalar(pair.key) || typeof pair.key.value !== 'string' || badKey(pair.key.value)) return invalid();
+        if (!isScalar(pair.key) || typeof pair.key.value !== 'string' || badKey(pair.key.value) || (pair.key.value === '<<' && pair.key.type === 'PLAIN')) return invalid();
         stack.push({ node: pair.key, depth: depth + 1 }, { node: pair.value, depth: depth + 1 });
       }
     } else if (isSeq(node)) {

@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased — IP-04-A-R03
+
+- Reject unquoted YAML merge-key spelling and validate Inventory issue ordering; independent review remains pending.
+
+## Unreleased — IP-04-A-R02
+
+- Preserve fatal root-integrity failures on exceptional Inventory paths and recheck before returning; corrective re-review remains pending.
+
+## Unreleased — IP-04-A-R01
+
+- Hardened Inventory root and directory authorization, runtime scope validation, Unicode filename decoding, and uncertain file observations; documented path-specific absence limits. Corrective review and cross-platform verification remain pending.
+
+## Unreleased — IP-04-A
+
+- Added read-only source Inventory scanning, byte hashes, scope identity, Inventory schema and validation, tests, and documented resource limits. Snapshot and Coverage remain unimplemented; independent review and cross-platform execution are pending.
+
 ## Unreleased — IP-03
 
 - IP-03-R01 enforces relation endpoints, hardens relation and identity boundaries, aligns non-empty TypeScript contracts, and adds explicit persistence-readiness checks and an explicitly schema-only registry API. Independent re-review and cross-platform verification are pending.

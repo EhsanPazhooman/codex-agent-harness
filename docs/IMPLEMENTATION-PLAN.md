@@ -1,0 +1,47 @@
+# Codex Agent Harness — Master Implementation Plan
+
+Target: v0.1.0; architecture: Technical Architecture Document v3.0 (29 Nov 2026).
+Reconstructed 1 Dec 2026 from the supplied local repository ZIP and architecture/usage documents. This is a proposed execution plan, not a reconstruction of the lost conversation verbatim. Existing package IDs in `docs/semantic-contract.md` and `docs/source-awareness.md` take precedence. IDs IP-09 onward are proposed; IP-11/IP-12 already occur in infrastructure notes but their exact historical scope was not recovered. Review before adopting them.
+
+## Non-negotiable architecture
+
+- Local TypeScript strict/CommonJS, Node 24, npm, one modular monolith CLI. Native Codex handles semantic reasoning; Core does not call any model or run its own agent runtime.
+- YAML 1.2 for Harness structured data and JSON Schema Draft 2020-12 assets, local Ajv registry; Markdown for instructions and meaning. Preserve native Codex TOML/JSON and npm JSON.
+- Knowledge and semantic graph belong to the target project and Git; derived local state belongs to `.harness/`; no secrets or absolute paths in versioned data. Two persisted graphs, one in-memory unified graph. No vector/graph database, server or custom MCP in MVP.
+- Evidence is a limited claim, not proof merely because its hash is present. Lifecycle, freshness, coverage and filesystem presence are distinct. Human approval is required for product decisions and baseline acceptance; recovery precedes trusted reads of partially applied state.
+- Preserve secure path/scope policy, bounded I/O, no automatic truncation, no production access. The current 1 MiB, depth 64 and 10,000-node persistence limits must be tested or explicitly revisited before changing them.
+
+## Execution packages and acceptance gates
+
+| Package | Scope / deliverable | Acceptance gate | Dependencies / status |
+| --- | --- | --- | --- |
+| IP-01 | Project foundation, CLI envelope, TypeScript, Node, CI | Typecheck, build, CLI help/version, CI matrix | Implemented at b7d2b6b; final verification pending |
+| IP-02 | Config, YAML, path/scope, bounded I/O, hash, atomic writes | Invalid YAML rejected; limits, links, secrets and failure injection; clean writes | Implemented at f743960; F-01 pending, final verification pending |
+| IP-03 | 12 record models, evidence, identities, relation endpoints, schema registry | Valid/invalid fixtures, complete-vs-schema-only validation, persistence readiness and type tests | Implemented at 1b50483 incl. R01; targeted review positive, full acceptance pending |
+| IP-04-A | Read-only Inventory, normalized scope/fingerprint, bytes/hash, status and gaps | Correct selection/exclusion, uncertainty, symlink/root integrity, validation, deterministic order | Uncommitted A/R01/R02; F-02 pending |
+| IP-04-A-R03 | Proposed corrective pass only: F-01/F-02 | Regression tests fail before fix and pass after; all existing tests preserved; independent re-review and Node 24 check | Current next action |
+| IP-04-B | Accepted snapshot contract and read-only source comparison | Added/modified/unchanged only with comparable observations; deleted only with authorized path-specific absence evidence; unresolved and changed scope surfaced; no auto-acceptance; schema/read limits | A acceptance |
+| IP-04-C | Coverage engine | Numerator/denominator/scope/exclusions by level; unreadable not reviewed; partial totals uncertain; no false semantic coverage | A/B, later analyzer integration |
+| IP-05 | Evidence freshness and sufficiency, verification precedence | Stale on changed/deleted/uncertain evidence; fresh refutation precedence; no lifecycle downgrade merely from staleness | IP-03, IP-04; recovered ID |
+| IP-06 | Knowledge loading/indexing, uniqueness, requirement lifecycle, decisions/history | Duplicate IDs rejected; legal transitions and approval gates; approved requirement text not silently overwritten; persistence readiness | IP-03/05; recovered ID |
+| IP-07 | Graph references, merge, traversal | Dangling nodes and invalid types rejected; edge deduplication preserves evidence; cycles terminate; directed/reverse traversal with limits | IP-03/04/06; recovered ID |
+| IP-08 | Database referential integrity | Entity/property/column links, constraint/index validity; schema knowledge levels not deployment claims | IP-06/07; recovered ID |
+| IP-09 | Structural analyzers (TS/JS, Vue SFC; C# via agent or reviewed optional analyzer) | Resolved imports/symbols/tests with origin; unresolved recorded; no invented dependency; coverage integration | IP-04/07; proposed |
+| IP-10 | Context and Impact | Relevant bounded graph traversal and freshness/draft warnings; candidate paths not guaranteed required edits | IP-05/06/07/08/09; proposed |
+| IP-11 | Bootstrap workflow and candidate staging contract | Read-only target source; candidate evidence, unknowns, coverage and explicit approval; no actual baseline acceptance until IP-12 safe | IP-04–10; proposed scope |
+| IP-12 | Sync, transaction, lock, recovery | Prepare/apply separation; validate candidate, check hashes/conflict; byte backups before writes; snapshot last; crash recovery preserves external edits; no half-applied reads | IP-11; proposed scope; test before real use |
+| IP-13 | Complete CLI integration | Commands from architecture with consistent JSON envelope/exit codes, read-only vs mutation boundary, status/doctor | IP-04–12; proposed |
+| IP-14 | Five native Codex Skills | Bootstrap, sync, requirements, develop, review; explicit tool calls, human approval, scope and unknowns | IP-12/13; proposed |
+| IP-15 | Native Codex hooks and rules | Actual supported Codex version and event schemas verified; no hidden baseline updates or overclaimed enforcement | IP-14; proposed |
+| IP-16 | Installer, manifest, ownership and init | Idempotent init; preserve user AGENTS/config/data; safe gitignore, conflict report, no sudo | IP-13–15; proposed |
+| IP-17 | Upgrade and migrations | Version checks, explicit migration, backup/rollback/conflict handling; preserve knowledge and user ownership | IP-12/16; proposed |
+| IP-18 | End-to-end and security validation | Three representative C#, Vue/TS, mixed projects; real Codex scenarios, cross-platform Node 24 CI, adversarial and crash tests | IP-13–17; proposed |
+| IP-19 | Packaging and release | npm pack and clean tarball installation; schemas/templates/contract shipped; license/name/permissions verified; release candidate reviewed | IP-18; proposed |
+
+Milestone mapping follows document §15: M0 foundation, M1 data models, M2 source awareness (including analyzers/impact), M3 agentic workflows, M4 installer/updates, M5 validation/release. Packages may span milestones; readiness is determined by acceptance gates, not number of packages.
+
+## Workflow
+
+Specification → scoped implementation prompt → Codex implementation → typecheck/build/tests → separate independent review → corrective prompt if needed → explicit human approval → commit. Record the evidence, unresolved decisions and next action in DEVELOPMENT-STATE.md after every phase. No automatic commit, push or approval.
+
+Open design decisions: target project scale and storage policy; precise analyzer capabilities and supported Codex version; snapshot, comparison and coverage schemas; CLI integration details; release/license/package checks. Do not silently decide these in a corrective pass.
