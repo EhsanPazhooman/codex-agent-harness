@@ -1,5 +1,47 @@
 # Changelog
 
+## Unreleased — IP-06 integrated independent approval
+
+- IP-06-A, B including R01, C, and D including R01 passed targeted independent review; the integrated implementation review approved checkpoint preparation. D-F01/D-F02 are closed and D-P01 is accepted for the reviewed scope.
+- Independent unprivileged Linux verification passed 199/199 original tests, 200/200 augmented tests, 175/175 lifecycle assertions, and 21/21 integrated assertions. The supplied integrated regression is retained. The entries below record historical stages and their then-current gates.
+- Exact-checkpoint Node 24 cross-platform CI and explicit developer acceptance remain pending. TD-001 remains open until the developer creates and pushes the checkpoint, CI succeeds for that commit, and acceptance is granted.
+
+## Unreleased — IP-06-D-R01 (pending corrective review)
+
+- Reject malformed decision shapes and oversized fields before requirement validation and serialization using a fixed descriptor boundary; remove the unbounded key join. Independent D review closed D-F01 and accepted D-P01 while requesting this D-F02 correction.
+
+## Unreleased — IP-06-D (pending review)
+
+- Require exact decision kinds and candidate-bound fingerprints, reject duplicate decision kinds, and cover lifecycle transitions and claim revision with focused tests. Record IP-06-C targeted independent approval; integrated acceptance and TD-001 closure remain pending.
+
+## Unreleased — IP-06-C (pending review)
+
+- Validate index collection shapes and managed record locations, enforce global ID and case-folded location uniqueness, and use private lookup maps with detached results and bounded record and location bytes.
+- Record IP-06-B including R01 as independently approved; TD-001 remains open pending integrated acceptance and cross-platform Node 24 CI.
+
+## Unreleased — IP-06-B-R01 final correction (pending review)
+
+- Distinguish confirmed YAML persistence limits from other serialization failures while preserving `NOT_PERSISTABLE`; add exact aggregate, read-loop growth, external replacement and pre-open FIFO regressions. Independent R01 review passed F-01/F-03/F-04 and F-05 runtime, with final F-02 correction pending review.
+
+## Unreleased — IP-06-B-R01 (pending corrective review)
+
+- Bind reads to the loader-observed file identity before reading bytes, classify persistence serialization limits separately from invalid records, and correct raw-name and link fixtures. Preliminary review found the previous permission finding resolved and requested corrections F-01 through F-05.
+- Add exact per-file, remaining aggregate-budget growth and timed FIFO-replacement regressions; POSIX-specific checks require execution on a capable host.
+
+## Unreleased — IP-06-B (pending review)
+
+- Require a path-specific lookup and identity rechecks before classifying a Knowledge location as missing, recheck observed files at completion, bound repeated path-resolution enumeration, and retain sanitized failure results. See `docs/knowledge-lifecycle.md` for policies and limitations.
+- Record IP-06-A targeted independent review approval; TD-001 remains open pending integrated acceptance and cross-platform Node 24 CI.
+
+## Unreleased — IP-06-A (pending review)
+
+- Keep the shared YAML byte guard internal to serialization, clone arrays incrementally, and add focused byte-budget, boundary, safety and bounded-memory regressions. TD-001 remains open pending independent closure and successful cross-platform Node 24 CI. IP-06-B/C/D remain preliminary and await dedicated completion and review.
+
+## Unreleased — IP-06 (pending review)
+
+- Add a read-only fixed-layout Knowledge loader, derived unique index, conditional requirement change validation and a shared YAML logical string budget. Independent review and subsequent cross-platform Node 24 CI remain pending; see `docs/knowledge-lifecycle.md` for limits.
+- Record IP-05 owner acceptance and verified successful Actions run 46618427947.
+
 ## Unreleased — IP-05-R01 independent review
 
 - Targeted corrective review approved checkpoint preparation and closed F-01/F-02. Independent unprivileged Linux verification passed 133/133 tests, 288/288 verification matrix cases and all three bounded-memory regressions. Final acceptance awaits Node 24 CI on Ubuntu, Windows and macOS for the exact checkpoint and explicit developer approval.

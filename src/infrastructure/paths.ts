@@ -57,12 +57,23 @@ export function matchingCaseEntries(entries: readonly string[], name: string): s
 }
 
 /** Reject links and case ambiguity at every existing component. Missing leaf is optional. */
-export async function resolveRelative(root: ProjectRoot, identity: string, allowMissingLeaf = false): Promise<string> {
+export async function resolveRelative(root: ProjectRoot, identity: string, allowMissingLeaf = false, maxDirectoryEntries = Infinity, onEntry?: () => void): Promise<string> {
   const parts = normalizeRelative(identity).split('/');
   let current = root.canonical;
   for (let i = 0; i < parts.length; i++) {
     let entries: string[];
-    try { entries = await fs.readdir(current); } catch { throw new InfrastructureError('FILE_NOT_FOUND', 'Path parent is missing or inaccessible.'); }
+    try {
+      if (maxDirectoryEntries === Infinity) entries = await fs.readdir(current);
+      else {
+        entries = [];
+        const dir = await fs.opendir(current);
+        for await (const entry of dir) {
+          onEntry?.();
+          if (entries.length >= maxDirectoryEntries) throw new InfrastructureError('DIRECTORY_LIMIT', 'Directory exceeds the entry limit.');
+          entries.push(entry.name);
+        }
+      }
+    } catch (e) { if (e instanceof InfrastructureError) throw e; throw new InfrastructureError('FILE_NOT_FOUND', 'Path parent is missing or inaccessible.'); }
     const matches = matchingCaseEntries(entries, parts[i]);
     if (matches.length > 1) throw new InfrastructureError('PATH_CASE_COLLISION', 'Path has ambiguous case variants.');
     if (!matches.length) {

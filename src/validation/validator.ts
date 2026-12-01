@@ -28,6 +28,12 @@ function edgeChecks(edge: GraphEdge, origin?: Origin): void { let from, to; try 
 export function validateGraphEdge(input: unknown, origin?: Origin): GraphEdge { const value: GraphEdge = validated('graph-edge', input); edgeChecks(value, origin); return value; }
 export function validateGraphDocument(input: unknown, origin?: Origin): GraphDocument { if (origin !== undefined && origin !== 'structural_analysis' && origin !== 'semantic_review') return invalid(); const value: GraphDocument = validated('graph', input); for (const e of value.edges) edgeChecks(e, origin); return value; }
 export function validateKnowledgeYaml(text: string): KnowledgeRecord { return validateKnowledgeRecord(parseYaml(text)); }
-function persistenceCheck(value: unknown): void { try { serializeYaml(value); } catch { throw new InfrastructureError('NOT_PERSISTABLE', 'Data exceeds persistent YAML limits or cannot be serialized.'); } }
+/** Internal distinction; the public diagnostic remains NOT_PERSISTABLE. */
+export class PersistenceLimitError extends InfrastructureError {
+ constructor() { super('NOT_PERSISTABLE', 'Data exceeds persistent YAML limits or cannot be serialized.'); }
+}
+function persistenceCheck(value: unknown): number { try { return Buffer.byteLength(serializeYaml(value), 'utf8'); } catch (e) { if (e instanceof InfrastructureError && e.code === 'YAML_LIMIT') throw new PersistenceLimitError(); throw new InfrastructureError('NOT_PERSISTABLE', 'Data exceeds persistent YAML limits or cannot be serialized.'); } }
+/** Validated owned record and canonical size, for bounded collection builders. */
+export function validateKnowledgeWithSerializedSize(input: unknown): {record: KnowledgeRecord; bytes: number} { const record = validateKnowledgeRecord(input); return {record, bytes:persistenceCheck(record)}; }
 export function validateKnowledgeForPersistence(input: unknown): KnowledgeRecord { const value = validateKnowledgeRecord(input); persistenceCheck(value); return value; }
 export function validateGraphForPersistence(input: unknown, origin?: Origin): GraphDocument { const value = validateGraphDocument(input, origin); persistenceCheck(value); return value; }

@@ -11,12 +11,22 @@ const badKey = (key: string): boolean => ['__proto__', 'prototype', 'constructor
 function invalid(): never { throw new InfrastructureError('INVALID_YAML', 'YAML contains unsupported or invalid structured data.'); }
 
 /** Validates and clones JSON data without invoking getters or accepting exotic objects. */
-export function canonicalJson(value: unknown): JsonValue {
+export function canonicalJson(value: unknown): JsonValue { return cloneJson(value, false); }
+
+// The serialization budget is internal: callers cannot configure or bypass it.
+function cloneJson(value: unknown, bounded: boolean): JsonValue {
   let count = 0;
+  let bytes = 0;
+  function charge(s: string): void {
+    if (!bounded) return;
+    bytes += Buffer.byteLength(s, 'utf8');
+    if (bytes > YAML_MAX_BYTES) throw new InfrastructureError('YAML_LIMIT', 'YAML exceeds the output size limit.');
+  }
   const ancestors = new Set<object>();
   function copy(v: unknown, depth: number): JsonValue {
     if (++count > YAML_MAX_NODES || depth > YAML_MAX_DEPTH) return invalid();
-    if (v === null || typeof v === 'string' || typeof v === 'boolean') return v;
+    if (typeof v === 'string') { charge(v); return v; }
+    if (v === null || typeof v === 'boolean') return v;
     if (typeof v === 'number') { if (!Number.isFinite(v) || (Number.isInteger(v) && !Number.isSafeInteger(v))) return invalid(); return v; }
     if (typeof v !== 'object') return invalid();
     if (ancestors.has(v)) return invalid();
@@ -26,16 +36,19 @@ export function canonicalJson(value: unknown): JsonValue {
     let result: JsonValue;
     if (Array.isArray(v)) {
       if (Object.keys(v).length !== v.length || Object.getOwnPropertyNames(v).length !== v.length + 1 || Object.getOwnPropertySymbols(v).length) return invalid();
-      result = Array.from({ length: v.length }, (_, i) => {
+      const out: JsonValue[] = [];
+      for (let i = 0; i < v.length; i++) {
         const d = Object.getOwnPropertyDescriptor(v, String(i));
         if (!d || !('value' in d)) return invalid();
-        return copy(d.value, depth + 1);
-      });
+        out.push(copy(d.value, depth + 1));
+      }
+      result = out;
     } else {
       if (Object.getOwnPropertySymbols(v).length) return invalid();
       const out: { [key: string]: JsonValue } = Object.create(null);
       for (const key of Object.getOwnPropertyNames(v).sort()) {
         if (++count > YAML_MAX_NODES || depth + 1 > YAML_MAX_DEPTH) return invalid();
+        charge(key);
         const d = Object.getOwnPropertyDescriptor(v, key);
         if (badKey(key) || !d || !d.enumerable || !('value' in d)) return invalid();
         out[key] = copy(d.value, depth + 1);
@@ -80,7 +93,7 @@ export function parseYaml(text: string): JsonValue {
 }
 
 export function serializeYaml(value: unknown): string {
-  const data = canonicalJson(value);
+  const data = cloneJson(value, true);
   const output = stringify(data, { lineWidth: 0, indent: 2, defaultStringType: 'QUOTE_DOUBLE', defaultKeyType: 'QUOTE_DOUBLE' }).replace(/\r\n/g, '\n');
   if (Buffer.byteLength(output, 'utf8') > YAML_MAX_BYTES) throw new InfrastructureError('YAML_LIMIT', 'YAML exceeds the output size limit.');
   return output;

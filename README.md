@@ -1,8 +1,10 @@
 # Codex Agent Harness
 
+IP-06 adds a read-only Knowledge repository and conditional requirement change validation. It is independently approved for checkpoint preparation, pending exact-checkpoint cross-platform Node 24 CI and developer acceptance; see `docs/knowledge-lifecycle.md` for APIs and constraints.
+
 Codex Agent Harness is intended to be a lightweight local framework supporting software development with Native Codex. It is not an AI runtime, an independent coding agent, a web application, a cloud service, or a replacement for Native Codex. Its deterministic core will not invoke AI models directly.
 
-This repository implements IP-01 and IP-02 infrastructure, IP-03 data contracts, and accepted IP-04 source inventory, comparison and coverage. IP-05-R01 passed independent corrective review and is ready for checkpoint preparation; final acceptance awaits Node 24 CI on Ubuntu, Windows and macOS for that checkpoint and explicit developer approval. See `docs/evidence-verification.md` for its APIs and limits and `docs/DEVELOPMENT-STATE.md` for open technical debt. See `docs/source-awareness.md` for source APIs and security boundaries. IP-03 corrective work remains pending independent re-review. Knowledge management, analysis, synchronization, installation, and other future capabilities are not implemented. The package is private and is not published by this work.
+This repository implements IP-01 and IP-02 infrastructure, IP-03 data contracts, accepted IP-04 source inventory, comparison and coverage, accepted IP-05 evidence freshness and verification, and independently reviewed IP-06 Knowledge loading, indexing and lifecycle candidate validation. See `docs/evidence-verification.md` and `docs/source-awareness.md` for existing APIs, and `docs/DEVELOPMENT-STATE.md` for review status and technical debt. IP-03 corrective work remains pending independent re-review. Analysis, synchronization, installation, and other future capabilities are not implemented. The package is private and is not published by this work.
 
 ## Development
 
