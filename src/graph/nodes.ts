@@ -1,4 +1,4 @@
-import { createKnowledgeIndexWithPreflight, type LocatedRecord } from '../knowledge/index';
+import { createKnowledgeIndexWithPreflight, type LocatedRecord, type KnowledgeIndex } from '../knowledge/index';
 import { validateSourceInventoryForPersistence } from '../source/state-validation';
 import { makeIdentity, parseIdentity } from '../contracts/identities';
 import type { SourceInventory } from '../contracts/source';
@@ -16,6 +16,9 @@ export interface NodeIndex {
 }
 const trusted = new WeakSet<object>();
 const inventories = new WeakMap<object, SourceInventory>();
+const knowledgeIndexes = new WeakMap<object, KnowledgeIndex>();
+/** Internal owned Knowledge index; its methods return detached records. */
+export function ownedKnowledge(index: unknown): KnowledgeIndex | undefined { return typeof index === 'object' && index !== null ? knowledgeIndexes.get(index) : undefined; }
 /** Internal detached snapshot; only genuine constructed indexes have one. */
 export function ownedInventory(index: unknown): SourceInventory | undefined { if(typeof index !== 'object' || index === null) return undefined; const inventory=inventories.get(index); return inventory && structuredClone(inventory); }
 export function isOwnedNodeIndex(index: unknown): index is NodeIndex { return typeof index === 'object' && index !== null && trusted.has(index); }
@@ -80,5 +83,6 @@ export function buildNodeIndex(records: readonly LocatedRecord[], inventory: unk
   });
   trusted.add(api);
   inventories.set(api,current);
+  knowledgeIndexes.set(api,knowledge);
   return api;
 }

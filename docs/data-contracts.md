@@ -1,3 +1,5 @@
+IP-08 database referential integrity is implemented pending independent review. It validates recorded members and context-bound mappings without database or filesystem access; see `database-integrity.md`. IP-07 remains finally accepted at `517e3de86b375c231a9f86aeb4fcc3bd69d1517e`. IP-09 remains unstarted. Historical status statements below are superseded where applicable.
+
 # Contract validation API
 
 IP-05 transient freshness and verification result types and APIs are documented in `evidence-verification.md`. They introduce no writable Knowledge, Graph, or evidence fields.
