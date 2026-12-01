@@ -19,3 +19,7 @@ APPROVED for the targeted corrective code review; F-01 and F-02 closed. Ready fo
 ## Handover
 
 Use the R03 working tree, not the old GitHub HEAD. Preserve all prior uncommitted changes. Review and commit only intended source/tests/docs; do not stage generated dependencies, credentials, or build outputs. Push only with developer authorization. Record actual commit and CI results. Next package: IP-04-B, read-only snapshot validation and comparison. No automatic baseline acceptance, writes, or Sync.
+
+## Developer acceptance update — 2026-12-01
+
+The project owner formally accepted IP-04-A including R01–R04, and authorized IP-04-B from main at `08d5aa2a9173fe706ec59bd0668207c2a3f8511b` (implementation commit `298f02cbf697eb511afb2186106c4eb950faf15e`). GitHub Actions run `46587421900` succeeded on Node 24 for Ubuntu, Windows and macOS. This later acceptance supersedes the pending gate in the historical review above; it is not a comprehensive security audit.

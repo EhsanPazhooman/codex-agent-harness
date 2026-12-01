@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased — IP-04-B-R01
+
+- Prevent deletion claims for paths affected by discovery gaps or inaccessible candidate metadata; fix permission fixture cleanup and bound FIFO verification. Targeted independent corrective review approved; F-01, F-02 and F-03 closed. Final developer acceptance remains pending Node 24 CI on Ubuntu, Windows and macOS and explicit developer approval.
+
+## Unreleased — IP-04-B
+
+- Added source snapshot validation, persistence readiness and read-only comparison with authorized path-specific absence checks; R01 targeted independent corrective review approved. Final package acceptance remains pending. No baseline acceptance or writes.
+- The project owner accepted IP-04-A and R01–R04 at 08d5aa2; Node 24 CI run 46587421900 succeeded on Ubuntu, Windows and macOS. Earlier pending statements below are historical.
+
 ## Unreleased — IP-04-A-R04
 
 - Split invalid-byte filename and FIFO Inventory tests, detecting unsupported filename creation and bounding FIFO scans. Cross-platform acceptance remains pending successful CI.

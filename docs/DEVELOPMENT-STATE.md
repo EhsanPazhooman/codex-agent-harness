@@ -1,5 +1,15 @@
 # Development state — 2026-12-01
 
+The project owner formally accepted IP-04-A and R01–R04 on main at checkpoint `08d5aa2a9173fe706ec59bd0668207c2a3f8511b` (implementation `298f02cbf697eb511afb2186106c4eb950faf15e`). GitHub Actions run `46587421900` succeeded on Node 24 across Ubuntu, Windows and macOS. R03 targeted independent review closed F-01/F-02; this acceptance is not a comprehensive security audit. See `reviews/IP-04-A-R03-REVIEW.md` for historical evidence.
+
+IP-04-B-R01 passed targeted independent corrective review; F-01, F-02 and F-03 are closed. The independent Linux run as an unprivileged user passed 111/111 tests without skips on Node 22.16.0 and npm 10.9.2. See `reviews/IP-04-B-R01-REVIEW.md` for the decision, negative controls and limitations. IP-04-B is ready for a checkpoint commit; final developer acceptance remains pending successful Node 24 CI on Ubuntu, Windows and macOS for the checkpoint and explicit developer approval. No commit or push was made by the implementation agent.
+
+IP-04-B does not accept or write baselines; its contract, context assumptions and absence limits are documented in `source-awareness.md`. IP-04-C and subsequent packages remain pending. The targeted approval is not a comprehensive security audit.
+
+## Historical state before developer acceptance
+
+# Development state — 2026-12-01
+
 Input: updated R03 local ZIP; branch main; HEAD `1b50483` (IP-03). Existing uncommitted IP-04-A/R01/R02/R03 and recovery documentation must be preserved. No commit/push was made in the independent review.
 
 Current gate: IP-04-A-R03 targeted independent review APPROVED; F-01/F-02 closed. See `reviews/IP-04-A-R03-REVIEW.md`. Linux Node 22.16.0: typecheck/build, 92/92 tests; Windows Node 24.16.0 (Codex report): typecheck/build, 85 passed/7 skipped/0 failed. Cross-platform Node 24 CI pending; no full IP-01–03 security audit claimed.
