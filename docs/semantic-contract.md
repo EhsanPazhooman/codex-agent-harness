@@ -1,3 +1,11 @@
+IP-07-C passed targeted independent review (251 tests and 144 cross-origin assertions on unprivileged Linux). IP-07-D bounded traversal is implemented pending independent review. Overall IP-07 remains incomplete pending integrated review and acceptance; earlier statements are historical where superseded.
+
+IP-07-B including R01 passed targeted independent corrective review; B-F01 and B-F02 are closed. IP-07-C on-demand graph verification is implemented pending independent review; IP-07-D and integrated IP-07 remain outstanding. Historical status statements below are superseded where applicable.
+
+IP-07-B implementation and focused regressions are pending independent review; B-F01 remains pending independent corrective verification. Overall IP-07 remains incomplete.
+
+IP-07-A including R01 passed targeted independent review; A-F01 through A-F03 are closed. IP-07-B context binding and merge work is in progress; B, C, D and integrated IP-07 remain incomplete.
+
 # Semantic Contract: schema version 1
 
 This is the human meaning of the structural contracts. Native Codex interprets meaning; the deterministic Core does not invoke a model. Schema validity is not semantic truth, referential validity, verification, freshness, or file existence. Evidence is embedded in records and edges; conflicting evidence is preserved and uncertainty reported.

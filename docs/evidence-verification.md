@@ -1,6 +1,6 @@
 # Evidence freshness and verification (IP-05)
 
-IP-05-R01 passed targeted independent corrective review and is ready for checkpoint preparation; final acceptance awaits exact-checkpoint Node 24 CI on Ubuntu, Windows and macOS and explicit developer approval. See `reviews/IP-05-R01-REVIEW.md`. The separate shared serializer issue is tracked as open TD-001 in `DEVELOPMENT-STATE.md`.
+IP-05 including R01 was accepted on main at checkpoint `d45de8f0cf411961d6979e4744be9e93f2c2eade`. TD-001 is closed for the reviewed serializer defect after IP-06 acceptance; see `DEVELOPMENT-STATE.md` and `reviews/IP-05-R01-REVIEW.md`. Historical findings remain below.
 
 These synchronous, read-only APIs accept untrusted structured values and validate copies:
 
@@ -26,3 +26,7 @@ Hash equality establishes only equality of recorded bytes. It does not establish
 Inputs obey existing structured-data limits (depth 64, 10,000 nodes). After safe cloning or complete record/edge validation, an IP-05-specific guard counts the main and input references, including every duplicate, and rejects more than 1,000 before serialization or inventory validation. It then walks the evidence and sums the UTF-8 byte lengths of every string value and every object key in every logical occurrence, including repeated objects and strings; it stops as soon as the sum exceeds 1 MiB. It neither creates a serialized representation nor deduplicates object identity. Complete evidence validation still precedes freshness decisions. The guard is an early allocation bound, not an exact serialized size calculation: after it passes, the existing YAML serialization check still enforces the exact 1 MiB limit, including formatting and escaping. Excess is rejected with sanitized `EVIDENCE_LIMIT`, never truncated. Invalid structures remain subject to the existing safe cloning and contract validators.
 
 Inventory validation retains its own existing limits. These bounds also limit findings and warnings. No computed result schema is needed: the typed result is transient and has no persistence API. The shared `serializeYaml` function itself still constructs its output before checking size; this correction bounds evidence passed to it and does not change that separate infrastructure behavior for other callers.
+
+Graph on-demand verification reuses `verifyGraphEdge` with the exact Node Index owned inventory snapshot and all unified evidence contributions. See `graph-engine.md`; association is not semantic proof and newer observations require rebuilding the graph context.
+
+Traversal optional verification uses the same on-demand evaluator with separate attempt and aggregate reference budgets. It validates the projected GraphEdge and serializes the Evidence collection, not the GraphEdge itself. See `graph-engine.md`.

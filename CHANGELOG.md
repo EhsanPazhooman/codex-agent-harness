@@ -1,3 +1,21 @@
+IP-07 status: CHECKPOINT PREPARATION ? PENDING CROSS-PLATFORM CI AND FINAL DEVELOPER ACCEPTANCE. IP-07-A including R01, IP-07-B including R01, IP-07-C, IP-07-D including R01, and the integrated implementation passed independent review. A-F01 through A-F03, B-F01 and B-F02, and D-F01 are closed for the reviewed scope; TD-001 remains closed. The independent integrated review reported 272/272 original tests and 273/273 with the supplied integration regression on unprivileged Linux Node 22.16.0/npm 10.9.2. See `reviews/IP-07-INTEGRATED-REVIEW.md` and `reviews/IP-07-D-R01-REVIEW.md`. Final IP-07 acceptance requires successful Node 24 CI on Ubuntu, Windows and macOS for the exact developer-created checkpoint and explicit developer approval. No final acceptance or CI success is implied. Historical statuses and findings below are retained and superseded where applicable.
+
+IP-07-D independent review requested changes for D-F01: 267 tests and 1,152 BFS comparisons passed, but 153 of 1,400 byte-budget cases had inconsistent retained-edge verification completeness. R01 corrects retained-edge accounting and is pending independent corrective review. Overall IP-07 remains incomplete. Earlier status statements are historical where superseded.
+
+IP-07-C passed targeted independent review (251 tests and 144 cross-origin assertions on unprivileged Linux). IP-07-D bounded traversal is implemented pending independent review. Overall IP-07 remains incomplete pending integrated review and acceptance; earlier statements are historical where superseded.
+
+IP-07-B including R01 passed targeted independent corrective review; B-F01 and B-F02 are closed. IP-07-C on-demand graph verification is implemented pending independent review; IP-07-D and integrated IP-07 remain outstanding. Historical status statements below are superseded where applicable.
+
+IP-07-B independent review: CHANGES REQUESTED. Linux Node 22.16.0/npm 10.9.2 passed 235 tests with zero skips; B-F01 closed for the reviewed scope. B-F02 identified an 8,388,646-byte tuple allocation for an 8,388,613-byte lookup identity. R01 adds an inclusive 1 MiB lookup identity boundary and nested exact-edge maps; B-F02 is pending independent corrective verification. Overall IP-07 remains incomplete. Earlier status statements are historical where superseded.
+
+IP-07-B implementation and focused regressions are pending independent review; B-F01 remains pending independent corrective verification. Overall IP-07 remains incomplete.
+
+IP-07-A including R01 passed targeted independent review; A-F01 through A-F03 are closed. IP-07-B context binding and merge work is in progress; B, C, D and integrated IP-07 remain incomplete.
+
+IP-07-A-R01: address independent findings A-F01 (incremental aggregate Knowledge processing), A-F02 (structural resource classification), and A-F03 (DECLARED_IN parent consistency); pending independent corrective review.
+
+Historical IP-07-A implementation before the independent review: source-associated node construction and Graph reference validation, with focused tests. Preliminary IP-07-B merge and adjacency remain unreviewed; verification, traversal and integrated IP-07 are outstanding.
+
 # Changelog
 
 ## Unreleased — IP-06 integrated independent approval

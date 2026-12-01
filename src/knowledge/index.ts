@@ -23,7 +23,9 @@ function location(input:unknown): {path:string; type:RecordType} {
  return {path:input,type:dirs[match[1]]};
 }
 /** Indexes supplied records only; repository discovery completeness is established separately. */
-export function createKnowledgeIndex(entries: readonly LocatedRecord[]): KnowledgeIndex {
+export function createKnowledgeIndex(entries: readonly LocatedRecord[]): KnowledgeIndex { return createKnowledgeIndexWithPreflight(entries); }
+/** Internal construction hook; the ordinary public index retains its existing behavior. */
+export function createKnowledgeIndexWithPreflight(entries: readonly LocatedRecord[], preflight?: (record: unknown) => void): KnowledgeIndex {
  if(!Array.isArray(entries) || Object.getPrototypeOf(entries)!==Array.prototype)return invalid();
  if(entries.length>INDEX_MAX_RECORDS)return limit();
  if(Object.getOwnPropertySymbols(entries).length || Object.getOwnPropertyNames(entries).length!==entries.length+1)return invalid();
@@ -32,11 +34,13 @@ export function createKnowledgeIndex(entries: readonly LocatedRecord[]): Knowled
   const d=Object.getOwnPropertyDescriptor(entries,String(i));if(!d || !('value' in d) || !d.enumerable)return invalid();
   const entry=d.value;
   if(!entry || typeof entry!=='object' || Array.isArray(entry) || (Object.getPrototypeOf(entry)!==Object.prototype && Object.getPrototypeOf(entry)!==null) || Object.getOwnPropertySymbols(entry).length)return invalid();
-  const names=Object.getOwnPropertyNames(entry).sort();if(names.length!==2 || names[0]!=='path' || names[1]!=='record')return invalid();
+  const names=Object.getOwnPropertyNames(entry);if(names.length!==2 || !names.includes('path') || !names.includes('record'))return invalid();
   const pd=Object.getOwnPropertyDescriptor(entry,'path'),rd=Object.getOwnPropertyDescriptor(entry,'record');
   if(!pd || !rd || !pd.enumerable || !rd.enumerable || !('value' in pd) || !('value' in rd) || typeof pd.value!=='string')return invalid();
   pathBytes+=Buffer.byteLength(pd.value,'utf8');if(pathBytes>INDEX_MAX_PATH_BYTES)return limit();
-  const loc=location(pd.value), {record,bytes:recordBytes}=validateKnowledgeWithSerializedSize(rd.value);
+  const loc=location(pd.value);
+  if (preflight) preflight(rd.value);
+  const {record,bytes:recordBytes}=validateKnowledgeWithSerializedSize(rd.value);
   if(record.type!==loc.type)return invalid();bytes+=recordBytes;if(bytes>INDEX_MAX_BYTES)return limit();
   const folded=loc.path.toLowerCase();if(ids.has(record.id) || paths.has(folded))throw new InfrastructureError('DUPLICATE_KNOWLEDGE','Duplicate Knowledge identity or location.');
   const owned={path:loc.path,record};ids.set(record.id,owned);paths.add(folded);records.push(owned);

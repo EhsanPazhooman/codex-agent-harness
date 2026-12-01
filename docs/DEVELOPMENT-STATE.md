@@ -1,3 +1,35 @@
+IP-07 status: CHECKPOINT PREPARATION ? PENDING CROSS-PLATFORM CI AND FINAL DEVELOPER ACCEPTANCE. IP-07-A including R01, IP-07-B including R01, IP-07-C, IP-07-D including R01, and the integrated implementation passed independent review. A-F01 through A-F03, B-F01 and B-F02, and D-F01 are closed for the reviewed scope; TD-001 remains closed. The independent integrated review reported 272/272 original tests and 273/273 with the supplied integration regression on unprivileged Linux Node 22.16.0/npm 10.9.2. See `reviews/IP-07-INTEGRATED-REVIEW.md` and `reviews/IP-07-D-R01-REVIEW.md`. Final IP-07 acceptance requires successful Node 24 CI on Ubuntu, Windows and macOS for the exact developer-created checkpoint and explicit developer approval. No final acceptance or CI success is implied. Historical statuses and findings below are retained and superseded where applicable.
+
+IP-07-D independent review requested changes for D-F01: 267 tests and 1,152 BFS comparisons passed, but 153 of 1,400 byte-budget cases had inconsistent retained-edge verification completeness. R01 corrects retained-edge accounting and is pending independent corrective review. Overall IP-07 remains incomplete. Earlier status statements are historical where superseded.
+
+IP-07-C passed targeted independent review (251 tests and 144 cross-origin assertions on unprivileged Linux). IP-07-D bounded traversal is implemented pending independent review. Overall IP-07 remains incomplete pending integrated review and acceptance; earlier statements are historical where superseded.
+
+IP-07-C passed targeted independent review: 251 tests and 144 cross-origin evidence outcome/freshness pairs passed on unprivileged Linux Node 22.16.0/npm 10.9.2. No blocking C finding was identified; see `reviews/IP-07-C-REVIEW.md`. IP-07-D is in progress; overall IP-07 remains incomplete. Earlier status statements are historical where superseded.
+
+IP-07-B including R01 passed targeted independent corrective review; B-F01 and B-F02 are closed. IP-07-C on-demand graph verification is implemented pending independent review; IP-07-D and integrated IP-07 remain outstanding. Historical status statements below are superseded where applicable.
+
+IP-07-B including R01 passed targeted independent corrective review; B-F01 and B-F02 are closed for the reviewed scope. Independent unprivileged Linux Node 22.16.0/npm 10.9.2 verification passed 238 tests, zero failed and zero skipped; see `reviews/IP-07-B-R01-REVIEW.md`. IP-07-C is in progress and overall IP-07 remains incomplete. Earlier status statements are historical where superseded.
+
+IP-07-B independent review: CHANGES REQUESTED. Linux Node 22.16.0/npm 10.9.2 passed 235 tests with zero skips; B-F01 closed for the reviewed scope. B-F02 identified an 8,388,646-byte tuple allocation for an 8,388,613-byte lookup identity. R01 adds an inclusive 1 MiB lookup identity boundary and nested exact-edge maps; B-F02 is pending independent corrective verification. Overall IP-07 remains incomplete. Earlier status statements are historical where superseded.
+
+IP-07-B implementation and focused regressions are pending independent review; B-F01 remains pending independent corrective verification. Overall IP-07 remains incomplete.
+
+IP-07-A including R01 passed targeted independent corrective review; A-F01, A-F02 and A-F03 are closed for the reviewed scope. The Linux Node 22.16.0/npm 10.9.2 review passed 219 tests without skips; see `reviews/IP-07-A-R01-REVIEW.md`. IP-07-B remains in progress and overall IP-07 remains incomplete.
+
+IP-07-A independent review: CHANGES REQUESTED. A-F01 (late aggregate processing), A-F02 (structural-limit classification) and A-F03 (DECLARED_IN parent identity) are addressed in R01 pending independent corrective review. Independent Linux verification reported 216 passed, zero failed and zero skipped; this did not close the findings.
+
+IP-07 is subdivided into A (Node Index and reference validation), B (merge and immutable adjacency), C (evidence and verification), and D (bounded traversal). A-R01 is pending independent corrective review after A-F01, A-F02 and A-F03 were reported; preliminary B code is retained but not reviewed. C, D and integrated IP-07 remain outstanding. See `graph-engine.md`.
+
+# Current acceptance and maintenance - 2026-12-01
+
+The developer formally accepted IP-06 on `main` at checkpoint `93848b655e81a5921df890a08a9f35124f2b5d59`. IP-06-A, B including R01, C, D including R01, and the integrated implementation passed independent review. Independent Linux verification reported 200 tests passed, 175 lifecycle authorization assertions passed, and 21 integrated assertions passed. The developer-supplied `logs_126264554672.zip` records exact-checkpoint Node 24.22.3/npm 11.19.1 CI: Ubuntu 200 passed, Windows 182 passed and 18 skipped, macOS 194 passed and 6 skipped; installation, typecheck, build and CLI smoke checks passed on all three. No run ID was supplied.
+
+**TD-001 - Shared YAML Serialization Resource Hardening: CLOSED.** Closure covers the reviewed serializer defect and does not establish a comprehensive process-memory guarantee.
+
+**Maintenance - GitHub Actions Node 20 runtime deprecation:** nonblocking; update CI actions separately. No CI action upgrade is included in IP-07.
+
+IP-07 is authorized and remains incomplete pending completion and independent review. Historical statements below are retained and superseded where applicable.
+
 # Development state — 2026-12-01
 
 **IP-06 — INDEPENDENTLY APPROVED, PENDING CHECKPOINT CI AND DEVELOPER ACCEPTANCE.** IP-06-A, B including R01, C, and D including R01 passed targeted independent reviews; the integrated implementation review approved checkpoint preparation. D-F01 and D-F02 are closed for the reviewed scope and D-P01 is accepted. See `reviews/IP-06-D-R01-REVIEW.md` and `reviews/IP-06-INTEGRATED-REVIEW.md`. The independent unprivileged Linux Node 22.16.0/npm 10.9.2 run passed the original 199-test suite and the augmented 200-test suite; the independent lifecycle matrix passed 175/175 assertions and the integrated scenario passed 21/21. The supplied regression is retained as `tests/ip06-integrated.test.cjs`.
