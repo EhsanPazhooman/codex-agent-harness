@@ -18,8 +18,9 @@ function authorize(identity: string, access: Access): void {
     throw new InfrastructureError('UNAUTHORIZED_PATH', 'Managed access is limited to Harness data directories.');
   }
 }
-export async function readBytes(root: ProjectRoot, identity: string, access: Access, limit = MAX_FILE_BYTES, maxDirectoryEntries = Infinity, onEntry?: () => void, expected?: {readonly dev:number; readonly ino:number}): Promise<Buffer> {
+export async function readBytes(root: ProjectRoot, identity: string, access: Access, limit = MAX_FILE_BYTES, maxDirectoryEntries = Infinity, onEntry?: () => void, expected?: {readonly dev:number; readonly ino:number}, readBudget?: {readonly maxBytes:number; readonly onRead:(bytes:number)=>void; readonly distinguishInvalidUtf8?:boolean; readonly beforeContentRead?:()=>Promise<void>}): Promise<Buffer> {
   authorize(identity, access);
+  if (readBudget && (!Number.isSafeInteger(readBudget.maxBytes) || readBudget.maxBytes < 0 || typeof readBudget.onRead !== 'function')) throw new InfrastructureError('INVALID_LIMIT', 'Invalid read budget.');
   if (!Number.isSafeInteger(limit) || limit < 0 || limit > MAX_FILE_BYTES) throw new InfrastructureError('INVALID_LIMIT', 'Invalid file size limit.');
   const file = await resolveRelative(root, identity, false, maxDirectoryEntries, onEntry);
   let handle: fs.FileHandle | undefined;
@@ -34,11 +35,16 @@ export async function readBytes(root: ProjectRoot, identity: string, access: Acc
     const stat = await handle.stat();
     if (!stat.isFile() || stat.dev !== before.dev || stat.ino !== before.ino || (expected && (stat.dev !== expected.dev || stat.ino !== expected.ino))) throw new InfrastructureError('FILE_READ_FAILURE', 'Path changed or is not a regular file.');
     if (stat.size > limit) throw new InfrastructureError('FILE_TOO_LARGE', 'File exceeds the size limit.');
-    const buf = Buffer.alloc(limit + 1); let used = 0;
-    while (used < buf.length) { const { bytesRead } = await handle.read(buf, used, buf.length - used, null); if (!bytesRead) break; used += bytesRead; }
+    await readBudget?.beforeContentRead?.();
+    const buf = Buffer.alloc(Math.min(limit + 1, readBudget?.maxBytes ?? limit + 1)); let used = 0;
+    while (used < buf.length) { const { bytesRead } = await handle.read(buf, used, buf.length - used, null); if (!bytesRead) break; used += bytesRead; readBudget?.onRead(bytesRead); }
+    if (readBudget && buf.length <= limit && used === buf.length && (await handle.stat()).size > used) throw new InfrastructureError('FILE_TOO_LARGE', 'File exceeds the size limit.');
     if (used > limit) throw new InfrastructureError('FILE_TOO_LARGE', 'File exceeds the size limit.');
     result = buf.subarray(0, used);
-    if (access.kind === 'source' && isBinary(result, identity)) throw new InfrastructureError('BINARY_SOURCE', 'Binary source is excluded.');
+    if (access.kind === 'source' && isBinary(result, identity)) {
+      if (readBudget?.distinguishInvalidUtf8) { try { new TextDecoder('utf-8', { fatal: true }).decode(result); } catch { throw new InfrastructureError('INVALID_UTF8', 'Source encoding is invalid.'); } }
+      throw new InfrastructureError('BINARY_SOURCE', 'Binary source is excluded.');
+    }
   } catch (error) {
     failure = error instanceof InfrastructureError ? error : new InfrastructureError('FILE_READ_FAILURE', 'Unable to read file.');
   } finally {

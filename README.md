@@ -1,3 +1,5 @@
+IP-09-A structural analysis is in progress and is not yet review-ready; see `docs/structural-analyzers.md`.
+
 # Codex Agent Harness
 
 IP-06 adds a read-only Knowledge repository and conditional requirement change validation. It is independently approved for checkpoint preparation, pending exact-checkpoint cross-platform Node 24 CI and developer acceptance; see `docs/knowledge-lifecycle.md` for APIs and constraints.

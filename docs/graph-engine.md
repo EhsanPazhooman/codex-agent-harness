@@ -1,3 +1,5 @@
+IP-09-A emits preliminary structural candidates for existing graph validation; review and required boundary verification remain outstanding. See `structural-analyzers.md`.
+
 IP-08 database referential integrity is implemented pending independent review. It validates recorded members and context-bound mappings without database or filesystem access; see `database-integrity.md`. IP-07 remains finally accepted at `517e3de86b375c231a9f86aeb4fcc3bd69d1517e`. IP-09 remains unstarted. Historical status statements below are superseded where applicable.
 
 IP-07 FINAL DEVELOPER ACCEPTANCE ? 2026-12-01: accepted on main at `517e3de86b375c231a9f86aeb4fcc3bd69d1517e`. The supplied acceptance record reports exact-checkpoint Node 24.22.3/npm 11.19.1 CI: Ubuntu 273 passed, Windows 255 passed/18 skipped, macOS 267 passed/6 skipped; zero failures. A-F01 through A-F03, B-F01/B-F02, D-F01 and TD-001 remain closed for their reviewed scopes. The Node 20 Actions runtime warning remains separate nonblocking maintenance. IP-08 is authorized; earlier pending-acceptance statements below are historical. See `reviews/IP-07-FINAL-ACCEPTANCE.md`.

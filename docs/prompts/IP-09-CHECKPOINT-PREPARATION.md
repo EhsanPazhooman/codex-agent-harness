@@ -1,0 +1,25 @@
+# IP-09 — Checkpoint preparation (after integrated review approval)
+
+## Authority and scope
+
+Read `docs/reviews/IP-09-INTEGRATED-REVIEW.md`, `docs/IP-09-INTEGRATED-COVERAGE.md`, `docs/prompts/IP-09-INTEGRATED-REVIEW-PREPARATION.md`, and the approved subdivision reports. Integrated review is approved; IP-09 is not finally accepted. This execution prepares a developer-owned checkpoint only. Do not stage, commit, push, reset, delete uncommitted work, start IP-10 or change production behavior.
+
+## 1. Verify and freeze the reviewed baseline
+
+Confirm branch main and HEAD `4a131677fab469e122f812a42ee1c37a1c790ca1`; check parent/ancestry and full working-tree status. Verify all 244 raw hashes from the integrated review before changing documentation, plus separately supplied review and this prompt. If an unexpected difference exists, identify it precisely and stop for review. The integrated coverage record contains 71 changed/new and 152 stable hashes; verify those as well before updating docs. The self-omitted integrated coverage file hash is `3f1850fea3a995fa85f8db6d894f95a2229b10412b4487f3d678700636c3eb67`. Preserve all source/test/schema/CI/package/tsconfig bytes and 512 test assertions. No dependency regeneration or upgrade. Exact package and lock hashes are `37301bf0cb0369f1e6f865b46f3bacf36202a8203e7255d0f55f725ae2c35bcc` and `b8be708337a74e2a4d7d9f0d6cf4c9e91407e58bc792a3dec855dd724c6975de`.
+
+## 2. Record current gate state
+
+Append a clearly superseding integrated-review APPROVED / final acceptance PENDING entry to DEVELOPMENT-STATE, IMPLEMENTATION-PLAN, CHANGELOG and structural-analyzers as needed. Preserve historical pending statements and original coverage/review records; do not rewrite historical hashes. Record original architecture sections 7/9 were examined independently with deliberate profile limitations retained. Do not claim Node24 cross-platform CI has already passed. Do not add a new source feature or test, edit schemas/CI, or mark IP-09 finally accepted.
+
+## 3. Prepare the checkpoint inclusion and verification record
+
+Save `docs/IP-09-CHECKPOINT-PREPARATION.md` with current branch/HEAD, all authorized documentation deltas from the 244-file tree, final exact tracked-modified and nonignored untracked inclusion paths, deletions (none expected), raw SHA-256 for each path, and a complete final stable production/test/schema/package/tsconfig/CI manifest. List all proposed commit paths, including supplied review/prompt files and preparation record itself; avoid hashing the record inside itself, report its hash separately. Verify scope with `git status --short --untracked-files=all`, `git diff --name-status`, `git diff --check`, and separate whitespace checks of new files. Confirm no staged changes introduced, no ignored files/dependencies/build outputs/caches/credentials proposed. Review path names and documentation for inadvertently private material; distinguish path review from exhaustive secret scanning. If actual sensitive material is found, report safely without exposing it and stop for developer direction.
+
+For checkpoint comparison, derive Git-normalized expected blob object IDs with `git hash-object --path=<relative-path> <file>` (without `-w`) after checking actual `.gitattributes` and relevant filters; report the repo object format and any CRLF/LF normalization. Do not stage to get these IDs. Provide an explicit, reviewed inclusion list rather than indiscriminate `git add .`; reconcile normalized hashes against the eventual commit separately from raw SHA-256. Prepare a suggested commit message, e.g. `feat: add bounded structural analyzers and graph integration (IP-09)`. Only the developer will execute Git staging/commit/push, after checkpoint-preparation review. Do not run these commands.
+
+## 4. Verification and handoff
+
+Use Node24. Recheck typecheck/build, full suite, CLI version/help on the final unchanged production/test tree; reuse the already verified clean/runtime-only evidence if those bytes and exact lock remain unchanged, distinguishing reported evidence and newly run checks. Record actual test totals, pass/fail/skip reasons and environment. Expected suite size 512 with platform capability skips only. Independent Linux Node22 verification was 512/512, Windows clean Node24 report 483 pass/29 skips. No requirement to make capability-dependent counts identical across OS. Report blockers, deviations, and precise manifest verification.
+
+Prepare a small source/docs/tests ZIP without Git metadata, dependencies or build output if useful; report exact archive and checkpoint record hashes. Provide final proposed inclusion list and status `CHECKPOINT PREPARATION COMPLETE — PENDING INDEPENDENT REVIEW` only when complete. Do not claim commit/push or final acceptance. Subsequent gates: independent checkpoint-preparation review, developer-owned commit/push, independent verification of exact commit SHA and Node24 CI on Ubuntu/Windows/macOS (`npm ci`, typecheck, build, test, CLI help/version), explicit developer final acceptance. No IP-10 until all gates pass.

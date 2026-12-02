@@ -1,3 +1,5 @@
+IP-09-A source intake and TS/JS analysis are in progress; current limits and unresolved verification work are described in `structural-analyzers.md`.
+
 # Source awareness: IP-04-A implementation
 
 IP-04-A discovery and Inventory, including R01–R04, were accepted by the project owner. IP-04-B snapshot validation and read-only comparison were accepted by the developer at checkpoint 36c456f. IP-04-C coverage including R01 was accepted at checkpoint a68cf11 after successful Node 24 CI; see `DEVELOPMENT-STATE.md` for the acceptance and review history.

@@ -1,3 +1,17 @@
+IP-09-B including R01/R02 passed independent corrective review; B-F01 through B-F06 are closed for their reviewed scopes. Independent unprivileged Linux verification passed 413/413 tests. Historical at B review: IP-09-C dependency review was pending and production C was not yet authorized. Earlier pending-B entries are historical. See `docs/reviews/IP-09-B-R02-REVIEW.md` (from docs, `reviews/IP-09-B-R02-REVIEW.md`).
+
+IP-09-B-R01 independent review closed B-F03 and B-F04 for their reviewed scopes. Original F01/F02 cases pass but remain pending follow-up closure; B-F05/B-F06 R02 corrections are pending independent verification. IP-09-B is not approved. See `docs/reviews/IP-09-B-R01-REVIEW.md`.
+
+IP-09-B-R01 corrections for F01 through F04 are implemented and pending independent corrective verification; the findings are not yet closed. IP-09 remains incomplete. See `docs/reviews/IP-09-B-PRELIMINARY-REVIEW.md` and `docs/IP-09-B-COVERAGE.md`.
+
+IP-09-A including R01 passed independent corrective review; IP09-A-F01, F02 and F03 are closed for their reviewed scopes. Independent unprivileged Linux verification passed 354/354 tests. IP-09-B is authorized; overall IP-09 remains incomplete. Earlier pending-A statements are historical. See `docs/reviews/IP-09-A-R01-REVIEW.md` (from docs, `reviews/IP-09-A-R01-REVIEW.md`).
+
+IP-09-A-R01 corrections for F01, F02 and F03 are implemented pending independent corrective review; findings are not yet closed. IP-09 remains incomplete. See `structural-analyzers.md` and `reviews/IP-09-A-PRELIMINARY-REVIEW.md`.
+
+IP-09-A is in progress; mandatory regression and resource-boundary verification remains incomplete. IP-09-B through D are not authorized in this execution. See `structural-analyzers.md`.
+
+IP-08 FINAL DEVELOPER ACCEPTANCE - 2026-12-02: accepted and closed on main at `4a131677fab469e122f812a42ee1c37a1c790ca1`; DB-F01 is closed for its reviewed scope. The acceptance record reports exact-checkpoint Node 24 CI: Ubuntu 292 passed, Windows 274 passed/18 skipped, macOS 286 passed/6 skipped, zero failures. IP-09-A is authorized; IP-09 remains incomplete. Earlier status statements are retained as history and superseded where applicable. See `docs/reviews/IP-08-FINAL-ACCEPTANCE.md` (from docs, `reviews/IP-08-FINAL-ACCEPTANCE.md`).
+
 IP-08 status: CHECKPOINT PREPARATION ? PENDING CROSS-PLATFORM CI AND FINAL DEVELOPER ACCEPTANCE. IP-08 including R01 passed targeted independent corrective and scoped integrated implementation review; DB-F01 is closed for the reviewed scope. The independent unprivileged Linux Node 22.16.0/npm 10.9.2 run using bundled dependencies passed all 292 repository tests. Official Node 24 cross-platform CI on the exact new checkpoint and explicit developer acceptance remain required. IP-07 final acceptance remains valid; A-F01 through A-F03, B-F01/B-F02, D-F01 and TD-001 remain closed for their reviewed scopes. See `reviews/IP-08-R01-REVIEW.md`. Earlier status statements below are historical where superseded.
 
 IP-08 independent review requested changes for DB-F01; 287 tests passed on unprivileged Linux. R01 separates diagnostic and success-model output accounting and is pending independent corrective review. IP-08 is not accepted; IP-09 remains unstarted. Historical statements below are superseded where applicable.
@@ -78,3 +92,17 @@ Open technical debt: TD-001, Shared YAML Serialization Resource Hardening (High)
 # IP-06 status
 
 IP-06 is independently approved and ready for checkpoint preparation, pending exact-checkpoint cross-platform Node 24 CI and developer acceptance. Independent Linux verification passed the original 199-test and augmented 200-test suites, 175 lifecycle assertions and 21 integrated assertions. See `knowledge-lifecycle.md` for boundaries. IP-05 is owner accepted at `d45de8f0cf411961d6979e4744be9e93f2c2eade`, successful Actions run `46618427947`.
+
+IP-09-C: pending independent implementation review under the approved dependency proposal. IP-09-D and IP-10 remain outside the current authorization.
+
+IP-09-C implementation and its dependency proposal were separately approved. IP-09-D is authorized under `docs/prompts/IP-09-D.md`; integrated review and acceptance remain separate.
+
+IP-09-D implementation and mandatory verification are complete for independent review. D is PENDING INDEPENDENT IMPLEMENTATION REVIEW; integrated review, developer checkpoint and cross-platform Node24 CI remain separate gates.
+
+IP-09-D-R01 corrects D-F01 pending independent corrective review. Retain the preliminary review and earlier D evidence as historical records; no integrated acceptance or IP-10 work is authorized.
+
+IP-09-D-R02 corrects the residual D-F02 receiver escape pending independent corrective review. D-F01/D-F02 are not independently closed; integrated IP-09 review and IP-10 remain outside this gate.
+
+IP-09-D including R01/R02 is independently approved; D-F01 and D-F02 are closed for their reviewed scopes. IP-09 is pending independent integrated review, not finally accepted. Earlier pending/changes-requested notes remain historical; the developer checkpoint, exact-SHA cross-platform Node24 CI and explicit acceptance follow separately.
+
+Independent integrated IP-09 review is APPROVED for the reviewed scope; final developer acceptance remains PENDING. The independent review examined architecture v3.0 sections 7 and 9 with the approved profile limitations. The next gates are independent checkpoint-preparation review, developer-owned commit/push, exact-SHA Node24 cross-platform CI and explicit acceptance. No IP-10 is authorized.

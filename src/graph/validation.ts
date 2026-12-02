@@ -1,4 +1,4 @@
-import { validateGraphForPersistence } from '../validation/validator';
+import { validateGraphForPersistence, PersistenceLimitError } from '../validation/validator';
 import { makeIdentity, parseIdentity } from '../contracts/identities';
 import { permitsEndpoints, type GraphDocument } from '../contracts/relations';
 import type { Origin } from '../contracts/models';
@@ -10,6 +10,9 @@ import { isOwnedNodeIndex, type NodeIndex } from './nodes';
 export type GraphValidationResult = { ok: true; graph: ValidatedGraph } | { ok: false; diagnostics: readonly { code: string }[] };
 export interface ValidatedGraph { readonly origin: Origin; document(): GraphDocument }
 const owned = new WeakMap<object, {document: GraphDocument; nodes: NodeIndex; origin: Origin}>();
+// Internal classification preserves the public NOT_PERSISTABLE diagnostic unchanged.
+const persistenceLimits = new WeakSet<object>();
+export function isGraphPersistenceLimit(result:GraphValidationResult):boolean { return persistenceLimits.has(result); }
 export function graphContext(input: unknown): {nodes: NodeIndex; origin: Origin} | undefined { if (typeof input !== 'object' || input === null) return undefined; const state=owned.get(input); return state && {nodes:state.nodes, origin:state.origin}; }
 export function ownedGraph(input: unknown): {document: GraphDocument; nodes: NodeIndex; origin: Origin} | undefined {
  if (typeof input !== 'object' || input === null) return undefined;
@@ -22,7 +25,7 @@ export function validateGraphReferences(input: unknown, origin: Origin, nodes: N
  try { preflightStructure(input); serializeYaml(input); }
  catch (e) { return {ok:false,diagnostics:[{code:e instanceof InfrastructureError && (e.code === 'YAML_LIMIT' || e.code === 'GRAPH_LIMIT') ? 'GRAPH_LIMIT' : 'INVALID_CONTRACT'}]}; }
  try { document = validateGraphForPersistence(input); }
- catch (e) { return {ok:false,diagnostics:[{code:e instanceof InfrastructureError ? e.code : 'INVALID_CONTRACT'}]}; }
+ catch (e) { const result:GraphValidationResult={ok:false,diagnostics:[{code:e instanceof InfrastructureError ? e.code : 'INVALID_CONTRACT'}]}; if(e instanceof PersistenceLimitError) persistenceLimits.add(result); return result; }
  if (document.edges.some(edge => edge.origin !== origin)) return {ok:false,diagnostics:[{code:'INVALID_ORIGIN'}]};
  const diagnostics: {code:string}[] = [];
  const seen = new Map<string, Map<string, Set<string>>>();

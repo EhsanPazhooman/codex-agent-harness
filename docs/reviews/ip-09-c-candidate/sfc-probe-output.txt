@@ -1,0 +1,12 @@
+﻿{"name":"normal","script":{"start":8,"end":27,"rawEqual":true,"lang":null,"src":null,"map":null},"setup":null,"template":false,"errors":[]}
+{"name":"setup","script":null,"setup":{"start":24,"end":44,"rawEqual":true,"lang":"ts","src":null,"map":null},"template":false,"errors":[]}
+{"name":"both","script":{"start":8,"end":27,"rawEqual":true,"lang":null,"src":null,"map":null},"setup":{"start":61,"end":81,"rawEqual":true,"lang":"ts","src":null,"map":null},"template":false,"errors":[]}
+{"name":"template","script":null,"setup":null,"template":true,"errors":[]}
+{"name":"empty","script":null,"setup":null,"template":false,"errors":[{"code":null,"message":"At least one <template> or <script> is required in a single file component. synthetic.vue"}]}
+{"name":"duplicate","script":{"start":8,"end":15,"rawEqual":true,"lang":null,"src":null,"map":null},"setup":null,"template":false,"errors":[{"code":null,"message":"Single file component can contain only one <script> element"}]}
+{"name":"malformed","script":{"start":8,"end":8,"rawEqual":true,"lang":null,"src":null,"map":null},"setup":null,"template":false,"errors":[{"code":24,"message":"Element is missing end tag."}]}
+{"name":"src","script":{"start":25,"end":25,"rawEqual":true,"lang":null,"src":"./other.ts","map":null},"setup":null,"template":false,"errors":[]}
+{"name":"unsupported","script":{"start":22,"end":41,"rawEqual":true,"lang":"coffee","src":null,"map":null},"setup":null,"template":false,"errors":[]}
+{"name":"unicode","script":null,"setup":{"start":51,"end":73,"rawEqual":true,"lang":"ts","src":null,"map":null},"template":true,"errors":[]}
+{"name":"offset_translation","blockStart":51,"local":8,"global":59,"lexeme":"café"}
+COMMONJS_OK typescript=5.9.3

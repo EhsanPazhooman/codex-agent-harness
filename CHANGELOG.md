@@ -1,3 +1,17 @@
+IP-09-B including R01/R02 passed independent corrective review; B-F01 through B-F06 are closed for their reviewed scopes. Independent unprivileged Linux verification passed 413/413 tests. Historical at B review: IP-09-C dependency review was pending and production C was not yet authorized. Earlier pending-B entries are historical. See `docs/reviews/IP-09-B-R02-REVIEW.md` (from docs, `reviews/IP-09-B-R02-REVIEW.md`).
+
+IP-09-B-R01 independent review closed B-F03 and B-F04 for their reviewed scopes. Original F01/F02 cases pass but remain pending follow-up closure; B-F05/B-F06 R02 corrections are pending independent verification. IP-09-B is not approved. See `docs/reviews/IP-09-B-R01-REVIEW.md`.
+
+IP-09-B-R01 corrections for F01 through F04 are implemented and pending independent corrective verification; the findings are not yet closed. IP-09 remains incomplete. See `docs/reviews/IP-09-B-PRELIMINARY-REVIEW.md` and `docs/IP-09-B-COVERAGE.md`.
+
+IP-09-A including R01 passed independent corrective review; IP09-A-F01, F02 and F03 are closed for their reviewed scopes. Independent unprivileged Linux verification passed 354/354 tests. IP-09-B is authorized; overall IP-09 remains incomplete. Earlier pending-A statements are historical. See `docs/reviews/IP-09-A-R01-REVIEW.md` (from docs, `reviews/IP-09-A-R01-REVIEW.md`).
+
+IP-09-A-R01 corrections for F01, F02 and F03 are implemented pending independent corrective review; findings are not yet closed. IP-09 remains incomplete. See `structural-analyzers.md` and `reviews/IP-09-A-PRELIMINARY-REVIEW.md`.
+
+IP-09-A in progress: preliminary hash-bound TS/JS structural candidates and tests; mandatory verification remains incomplete. See `docs/structural-analyzers.md`.
+
+IP-08 FINAL DEVELOPER ACCEPTANCE - 2026-12-02: accepted and closed on main at `4a131677fab469e122f812a42ee1c37a1c790ca1`; DB-F01 is closed for its reviewed scope. The acceptance record reports exact-checkpoint Node 24 CI: Ubuntu 292 passed, Windows 274 passed/18 skipped, macOS 286 passed/6 skipped, zero failures. IP-09-A is authorized; IP-09 remains incomplete. Earlier status statements are retained as history and superseded where applicable. See `docs/reviews/IP-08-FINAL-ACCEPTANCE.md` (from docs, `reviews/IP-08-FINAL-ACCEPTANCE.md`).
+
 IP-08 status: CHECKPOINT PREPARATION ? PENDING CROSS-PLATFORM CI AND FINAL DEVELOPER ACCEPTANCE. IP-08 including R01 passed targeted independent corrective and scoped integrated implementation review; DB-F01 is closed for the reviewed scope. The independent unprivileged Linux Node 22.16.0/npm 10.9.2 run using bundled dependencies passed all 292 repository tests. Official Node 24 cross-platform CI on the exact new checkpoint and explicit developer acceptance remain required. IP-07 final acceptance remains valid; A-F01 through A-F03, B-F01/B-F02, D-F01 and TD-001 remain closed for their reviewed scopes. See `reviews/IP-08-R01-REVIEW.md`. Earlier status statements below are historical where superseded.
 
 IP-08 independent review requested changes for DB-F01; 287 tests passed on unprivileged Linux. R01 separates diagnostic and success-model output accounting and is pending independent corrective review. IP-08 is not accepted; IP-09 remains unstarted. Historical statements below are superseded where applicable.
@@ -137,3 +151,18 @@ Historical IP-07-A implementation before the independent review: source-associat
 - Added initial CLI help, version, error handling, and JSON result envelope.
 - Added compiled CLI integration tests and a three-platform CI workflow.
 - Documented the initial architecture and project boundaries.
+
+### In progress
+- Add an experimental mixed structural analyzer for hash-bound Vue SFC scripts using the approved compiler-sfc dependency. C implementation is pending independent implementation review.
+
+IP-09-C implementation received independent subdivision approval; its dependency approval remains separate. IP-09-D is authorized and in progress.
+
+- IP-09-D adds opt-in static imported-binding test observations, exact-context graph orchestration and accepted-baseline coverage delegation; pending independent implementation review.
+
+- Correct D-F01 silent imported-binding gaps with bounded, sanitized binding-location diagnostics; pending independent corrective review.
+
+- Correct D-F02 detached property/element binding escapes using bounded, charged call association; pending independent corrective review.
+
+- IP-09-D including R01/R02 passed independent corrective review; D-F01 and D-F02 are closed for the reviewed scopes. IP-09 integrated review is pending; overall acceptance remains a separate gate.
+
+- Independent integrated IP-09 review approved the reviewed scope. Final developer acceptance remains pending after checkpoint review, developer-owned commit/push and exact-SHA Node24 cross-platform CI.

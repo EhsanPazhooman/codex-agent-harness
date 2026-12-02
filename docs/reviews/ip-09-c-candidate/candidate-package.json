@@ -1,0 +1,27 @@
+{
+  "name": "codexagentharness",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A local foundation for supporting software development with Native Codex",
+  "type": "commonjs",
+  "bin": {
+    "codexagentharness": "dist/cli.js"
+  },
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "npm run build && node --test tests/*.test.cjs"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0"
+  },
+  "dependencies": {
+    "@vue/compiler-sfc": "3.5.46",
+    "ajv": "8.20.0",
+    "typescript": "5.9.3",
+    "yaml": "2.9.1"
+  }
+}
