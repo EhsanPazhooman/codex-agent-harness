@@ -1,0 +1,7 @@
+﻿# IP-10-A1 final developer acceptance
+
+The developer explicitly accepted IP-10-A1 including R01/R02 on 2026-12-02 after the architect's R02 independent review disposition APPROVED. A1-F01–F07 are CLOSED for their reviewed scope; no new finding was reported. This is subphase acceptance, not final IP-10-A or IP-10 acceptance, and not a comprehensive security audit.
+
+Prior reported evidence: Codex Windows x64 Node 24.16.0/npm 11.13.0: typecheck/build/CLI/whitespace checks passed, 21 focused tests passed, full suite 533 total / 504 passed / 29 skipped / 0 failed. Architect's R02 review reported Linux Node 22.16.0/npm 10.9.2: 21 focused passed; full suite 533 total / 527 passed / 6 skipped / 0 failed; typecheck/build/CLI checks passed, 24 additional hook/trap cases and 57 altered-prototype cases passed, oversized keys reached no regex/conversion/UTF-8 scan. Node22 is supplemental; no independent Node24 or new three-platform exact-SHA CI is claimed. Original Windows review ZIP and full log were not supplied to the architect, but all 16 raw file hashes from the Codex report matched the supplied checkout ZIP. The independent R02 review did not rerun R01 pre-correction behavior. Preserve these limitations. Do not invent a commit or CI run.
+
+Accepted Git parent remains `c868972d84f5e9c88586bd4e7437e5b9a2a539b2` on `main` (IP-01–IP-09; 247 committed paths, 512 tests). A1 is accepted in the working tree; it is not a new Git checkpoint. The complete A1 state includes 21 additional tests, giving 533 tests before A2.

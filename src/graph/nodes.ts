@@ -1,12 +1,16 @@
 import { createKnowledgeIndexWithPreflight, type LocatedRecord, type KnowledgeIndex } from '../knowledge/index';
 import { validateSourceInventoryForPersistence } from '../source/state-validation';
 import { makeIdentity, parseIdentity } from '../contracts/identities';
-import type { SourceInventory } from '../contracts/source';
+import type { SourceFileObservation, SourceInventory } from '../contracts/source';
 import type { GraphNode } from '../contracts/models';
 import { InfrastructureError } from '../infrastructure/errors';
 import { preflightStructure } from './preflight';
 import { NodeBudget } from './node-budget';
 import { canonicalJson, serializeYaml } from '../infrastructure/yaml';
+import type { QueryBudget } from '../context/budget';
+import { reserve, reserveUnits } from '../context/selection-work';
+import { referenceLookup } from '../evidence/freshness';
+import type { PreparedObservation } from '../evidence/verification';
 
 export interface NodeObservation { id: string; kind: 'symbol' | 'test'; source_hash: string }
 export interface NodeIndex {
@@ -22,6 +26,36 @@ export function ownedKnowledge(index: unknown): KnowledgeIndex | undefined { ret
 /** Internal detached snapshot; only genuine constructed indexes have one. */
 export function ownedInventory(index: unknown): SourceInventory | undefined { if(typeof index !== 'object' || index === null) return undefined; const inventory=inventories.get(index); return inventory && structuredClone(inventory); }
 export function isOwnedNodeIndex(index: unknown): index is NodeIndex { return typeof index === 'object' && index !== null && trusted.has(index); }
+
+/** Prepare one query-local lookup without copying an inventory or exposing observations. */
+export function prepareOwnedObservations(index: NodeIndex, budget: QueryBudget): PreparedObservation {
+  const inventory = inventories.get(index) ?? invalid();
+  reserve(budget.charge(96));
+  const observations = new Map<string, SourceFileObservation>();
+  for (const file of inventory.files) {
+    reserve(budget.charge(48));
+    reserveUnits(budget, file.path.length, 12);
+    observations.set(file.path, file);
+  }
+  const scope = inventory.scope;
+  return {
+    lookup: referenceLookup(scope, observations),
+    reserveReference(path, hash) {
+      reserve(budget.charge(192));
+      reserveUnits(budget, path.length, 144 + 32 * scope.development_exclusions.length);
+      for (const patterns of [scope.include, scope.exclude]) {
+        for (const pattern of patterns) {
+          reserve(budget.charge(32));
+          reserveUnits(budget, path.length, 12);
+          reserveUnits(budget, pattern.length, 32);
+        }
+      }
+      // The owned schema fixes both SHA-256 digest lengths. Prepay even when
+      // scope, absence or read status will prevent the comparison.
+      reserve(budget.comparison(hash.length, hash.length));
+    },
+  };
+}
 function invalid(): never { throw new InfrastructureError('INVALID_CONTRACT', 'Graph node input is invalid.'); }
 function limit(): never { throw new InfrastructureError('GRAPH_LIMIT', 'Graph node input exceeds its resource limit.'); }
 const cmp = (a: string,b: string): number => a < b ? -1 : a > b ? 1 : 0;

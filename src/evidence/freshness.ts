@@ -1,5 +1,5 @@
 import type { Evidence } from '../contracts/models';
-import type { SourceInventory } from '../contracts/source';
+import type { SourceFileObservation, SourceInventory } from '../contracts/source';
 import type { EvidenceFinding, PathFinding } from '../contracts/verification';
 import { InfrastructureError } from '../infrastructure/errors';
 import { sourceDecision } from '../infrastructure/scope';
@@ -12,23 +12,34 @@ export { MAX_EVIDENCE_REFERENCES } from './budget';
 /** Maximum number of main and input references combined, including duplicates. */
 function limit(): never { throw new InfrastructureError('EVIDENCE_LIMIT', 'Evidence evaluation exceeds its resource limit.'); }
 
-/** Internal operation over already validated copies. */
-export function evaluateValidatedEvidence(items: readonly Evidence[], inventory: SourceInventory): EvidenceFinding[] {
- const observations = new Map(inventory.files.map(f => [f.path, f]));
+export type ReferenceLookup = (path: string, hash: string, index: number) => PathFinding;
+
+/** Shared observation and scope decision for the legacy and owned paths. */
+export function referenceLookup(scope: SourceInventory['scope'], observations: ReadonlyMap<string, SourceFileObservation>): ReferenceLookup {
+ return (path, hash, reference_index) => {
+  if (!sourceDecision(path, scope).allowed) return {reference_index, freshness:'unknown', reason:'outside_scope'};
+  const observation = observations.get(path);
+  if (!observation) return {reference_index, freshness:'unknown', reason:'not_observed'};
+  if (observation.read_status !== 'hashed') return {reference_index, freshness:'unknown', reason:observation.read_status};
+  return observation.hash === hash
+   ? {reference_index, freshness:'fresh', reason:'hash_match'}
+   : {reference_index, freshness:'stale', reason:'hash_mismatch'};
+ };
+}
+
+export function evaluateEvidenceWithLookup(items: readonly Evidence[], lookup: ReferenceLookup): EvidenceFinding[] {
  return items.map((e, evidence_index) => {
   const refs = [{path:e.path, hash:e.hash}, ...(e.inputs ?? [])];
-  const paths: PathFinding[] = refs.map((ref, reference_index) => {
-   if (!sourceDecision(ref.path, inventory.scope).allowed) return {reference_index, freshness:'unknown', reason:'outside_scope'};
-   const observation = observations.get(ref.path);
-   if (!observation) return {reference_index, freshness:'unknown', reason:'not_observed'};
-   if (observation.read_status !== 'hashed') return {reference_index, freshness:'unknown', reason:observation.read_status};
-   return observation.hash === ref.hash
-    ? {reference_index, freshness:'fresh', reason:'hash_match'}
-    : {reference_index, freshness:'stale', reason:'hash_mismatch'};
-  });
+  const paths = refs.map((ref, reference_index) => lookup(ref.path, ref.hash, reference_index));
   const freshness = paths.some(p => p.freshness === 'stale') ? 'stale' : paths.some(p => p.freshness === 'unknown') ? 'unknown' : 'fresh';
   return {evidence_index, freshness, paths};
  });
+}
+
+/** Internal operation over already validated copies. */
+export function evaluateValidatedEvidence(items: readonly Evidence[], inventory: SourceInventory): EvidenceFinding[] {
+ const observations = new Map(inventory.files.map(f => [f.path, f]));
+ return evaluateEvidenceWithLookup(items, referenceLookup(inventory.scope, observations));
 }
 
 /** Validate a bounded array and evaluate it against a single validated inventory. */

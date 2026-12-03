@@ -4,6 +4,7 @@ import { InfrastructureError } from '../infrastructure/errors';
 import { verifyUnifiedEdge } from './verification';
 import type { VerificationStatus } from '../contracts/models';
 import type { VerificationWarning } from '../contracts/verification';
+import { walkTopology } from './traversal-core';
 import { graphIndexContext, traversalCursor, type GraphIndex } from './index';
 
 export interface TraversalOptions {direction?:'forward'|'reverse'|'both';relations?:readonly Relation[];maxDepth?:number;maxNodes?:number;maxExaminedEdges?:number;maxReturnedEdges?:number;maxResultBytes?:number;includeVerification?:boolean;maxVerificationAttempts?:number;maxVerificationReferences?:number}
@@ -36,50 +37,43 @@ export function traverseGraph(index:GraphIndex,start:string,input?:TraversalOpti
  const limits=options(input),root=index.node(start);
  if(!root)throw new InfrastructureError('NODE_NOT_FOUND','Traversal start node is not present.');
  const cursor=traversalCursor(index)!;
- const nodes:TraversalNode[]=[{...root,depth:0}],edges:TraversalEdge[]=[],seen=new Map<string,TraversalNode>([[root.id,nodes[0]]]);
- const edgeSet=new Map<string,Map<Relation,Set<string>>>(), reasons=new Set<string>();
+ const nodes:TraversalNode[]=[{...root,depth:0}],edges:TraversalEdge[]=[];
+ const reasons=new Set<string>(), counts={examinedEdges:0};
  const events:{added:boolean;edgeBytes:number;nodeBytes:number}[]=[];
  const refs:number[]=[];
- let examined=0,attempts=0,referenceCount=0,unavailable=0,topology=true;
+ let attempts=0,referenceCount=0,unavailable=0,topology=true;
  const verificationComplete=():boolean|null=>limits.includeVerification ? unavailable===0 : null;
  const bytes=(v:unknown)=>Buffer.byteLength(JSON.stringify(v),'utf8');
  let nodeBytes=bytes(nodes[0]),edgeBytes=0;
  const base=bytes({start:root.id,nodes:[],edges:[],examinedEdges:0,verificationAttempts:0,verificationReferences:0,topologyComplete:true,verificationComplete:verificationComplete(),complete:true,reasons:[],limits});
  function currentBytes(extraNodes=0,extraEdges=0,extraNodeCount=0,extraEdgeCount=0):number {
   const complete=topology && verificationComplete()!==false;
-  return base + String(examined).length-1 + String(attempts).length-1 + String(referenceCount).length-1 + (topology?0:1) + (limits.includeVerification&&verificationComplete()===false?1:0) + (complete?0:1) + bytes([...reasons].sort(cmp))-2 + nodeBytes+edgeBytes+extraNodes+extraEdges + Math.max(0,nodes.length+extraNodeCount-1) + Math.max(0,edges.length+extraEdgeCount-1);
+  return base + String(counts.examinedEdges).length-1 + String(attempts).length-1 + String(referenceCount).length-1 + (topology?0:1) + (limits.includeVerification&&verificationComplete()===false?1:0) + (complete?0:1) + bytes([...reasons].sort(cmp))-2 + nodeBytes+edgeBytes+extraNodes+extraEdges + Math.max(0,nodes.length+extraNodeCount-1) + Math.max(0,edges.length+extraEdgeCount-1);
  }
  function trimToFit():void {
   while(currentBytes()>limits.maxResultBytes && events.length){
    const last=events.pop()!, removed=edges.pop()!;refs.pop();edgeBytes-=last.edgeBytes;
    if(removed.verification?.available===false){unavailable--;}
-   if(last.added){const dropped=nodes.pop()!;seen.delete(dropped.id);nodeBytes-=last.nodeBytes;}
+   if(last.added){nodes.pop();nodeBytes-=last.nodeBytes;}
   }
   if(currentBytes()>limits.maxResultBytes)limit();
  }
  if(currentBytes()>limits.maxResultBytes)limit();
- function already(from:string,rel:Relation,to:string):boolean{return edgeSet.get(from)?.get(rel)?.has(to)??false;}
- function remember(from:string,rel:Relation,to:string):void {let r=edgeSet.get(from);if(!r)edgeSet.set(from,r=new Map());let t=r.get(rel);if(!t)r.set(rel,t=new Set());t.add(to);}
- let halted=false;
- for(let q=0;q<nodes.length&&!halted;q++) {
-  const current=nodes[q];const dirs:('forward'|'reverse')[]=limits.direction==='both'?['forward','reverse']:[limits.direction];
-  for(const direction of dirs){const count=cursor.count(current.id,direction);for(let i=0;i<count;i++){
-   if(examined>=limits.maxExaminedEdges){reasons.add('examined_edges');topology=false;halted=true;break;}
-   const e=cursor.entry(current.id,direction,i)!;examined++;
-   if(limits.relations && !limits.relations.includes(e.relation))continue;
-   const target=direction==='forward'?e.to:e.from,known=seen.has(target),duplicate=already(e.from,e.relation,e.to);
-   if(!known&&current.depth>=limits.maxDepth){reasons.add('depth');topology=false;continue;}
-   if(!known&&nodes.length>=limits.maxNodes){reasons.add('nodes');topology=false;halted=true;break;}
-   if(!duplicate&&edges.length>=limits.maxReturnedEdges){reasons.add('returned_edges');topology=false;halted=true;break;}
+ const directions=limits.direction==='both'?['forward','reverse'] as const:[limits.direction];
+ walkTopology(cursor,nodes,directions,limits,counts,{
+  eligible: e => limits.relations && !limits.relations.includes(e.relation) ? 'skip' : true,
+  limited(reason){reasons.add(reason);topology=false;},
+  admit(current,e,direction,target,_eligible,known,duplicate){
    let added:TraversalNode|undefined;
    if(!known){const node=index.node(target);if(!node)return invalid();added={...node,depth:current.depth+1,parent:{id:current.id,from:e.from,relation:e.relation,to:e.to,direction}};}
    const edge:TraversalEdge|undefined=duplicate?undefined:{from:e.from,relation:e.relation,to:e.to,origins:[...e.origins],discovery:!known};
    const nb=added?bytes(added):0,eb=edge?bytes(edge):0;
-   if(currentBytes(nb,eb,added?1:0,edge?1:0)>limits.maxResultBytes){reasons.add('result_bytes');topology=false;halted=true;break;}
-   if(added){seen.set(target,added);nodes.push(added);nodeBytes+=nb;}
-   if(edge){remember(e.from,e.relation,e.to);edges.push(edge);refs.push(e.references);edgeBytes+=eb;events.push({added:!!added,edgeBytes:eb,nodeBytes:nb});}
-  }if(halted)break;}
- }
+   if(currentBytes(nb,eb,added?1:0,edge?1:0)>limits.maxResultBytes){reasons.add('result_bytes');topology=false;return;}
+   nodeBytes+=nb;
+   if(edge){edges.push(edge);refs.push(e.references);edgeBytes+=eb;events.push({added:!!added,edgeBytes:eb,nodeBytes:nb});}
+   return {added};
+  },
+ });
  if(currentBytes()>limits.maxResultBytes){reasons.add('result_bytes');topology=false;trimToFit();}
  if(limits.includeVerification){
   function setVerification(i:number,summary:TraversalVerification):void {
@@ -113,6 +107,6 @@ export function traverseGraph(index:GraphIndex,start:string,input?:TraversalOpti
  }
  if(currentBytes()>limits.maxResultBytes){reasons.add('result_bytes');topology=false;trimToFit();}
  const complete=topology&&verificationComplete()!==false;
- const result:GraphTraversalResult={start:root.id,nodes,edges,examinedEdges:examined,verificationAttempts:attempts,verificationReferences:referenceCount,topologyComplete:topology,verificationComplete:verificationComplete(),complete,reasons:[...reasons].sort(cmp),limits};
+ const result:GraphTraversalResult={start:root.id,nodes,edges,examinedEdges:counts.examinedEdges,verificationAttempts:attempts,verificationReferences:referenceCount,topologyComplete:topology,verificationComplete:verificationComplete(),complete,reasons:[...reasons].sort(cmp),limits};
  if(bytes(result)>limits.maxResultBytes)return limit();return result;
 }

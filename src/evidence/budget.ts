@@ -3,6 +3,10 @@ import { YAML_MAX_BYTES } from '../infrastructure/yaml';
 
 /** Includes the primary path and each input, even when references repeat. */
 export const MAX_EVIDENCE_REFERENCES = 1000;
+/** Aggregate admission is checked before per-claim work and counter mutation. */
+export function admitsAggregateReferences(current: number, addition: number, limit: number): boolean {
+ return addition <= limit - current;
+}
 function limit(): never { throw new InfrastructureError('EVIDENCE_LIMIT', 'Evidence evaluation exceeds its resource limit.'); }
 
 /**

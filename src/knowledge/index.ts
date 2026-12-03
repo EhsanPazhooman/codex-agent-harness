@@ -4,9 +4,111 @@ import { normalizeRelative } from '../infrastructure/paths';
 import { isWellFormedText } from '../contracts/identities';
 import { InfrastructureError } from '../infrastructure/errors';
 import { canonicalJson } from '../infrastructure/yaml';
+import { compactJsonBytes } from '../context/compact-json';
+import type { RecordProjectionData } from '../context/topology-types';
+import { ownedEvidencePlan, type OwnedClaimPlan } from '../evidence/verification';
+import type { QueryBudget } from '../context/budget';
+import { reserve, reserveUnits } from '../context/selection-work';
 
 export interface LocatedRecord { path: string; record: KnowledgeRecord }
 export interface KnowledgeIndex { get(id: string): LocatedRecord | undefined; byType(type: RecordType): LocatedRecord[]; all(): LocatedRecord[] }
+
+const projectionOwners = new WeakMap<KnowledgeIndex, {
+ ids: ReadonlyMap<string, LocatedRecord>;
+ ordered: readonly LocatedRecord[];
+ projectId: string | undefined;
+}>();
+
+function projectionOwner(index: KnowledgeIndex) {
+ return projectionOwners.get(index) ?? invalid();
+}
+
+export function indexedRecordEvidence(index: KnowledgeIndex, id: string, budget: QueryBudget): OwnedClaimPlan {
+ const owner = projectionOwner(index);
+ reserve(budget.charge(96));
+ reserveUnits(budget, id.length, 12);
+ const evidence = (owner.ids.get(id) ?? invalid()).record.evidence;
+ let references = 0;
+ for (const item of evidence) {
+  reserve(budget.charge(16));
+  references += 1 + (item.inputs?.length ?? 0);
+ }
+ return ownedEvidencePlan(evidence.length, references, i => evidence[i]);
+}
+
+export type DatabaseRecordView =
+ {type: 'entity'; id: string; properties: {name: string}[]} |
+ {type: 'database_table'; id: string; columns: {name: string}[]; constraints: {columns: string[]}[]; indexes: {columns: string[]}[]} |
+ {type: 'database_mapping'; id: string; property: string; column: string} |
+ {type: 'procedure'; parameters: {name: string}[]} | {type: 'migration'} | {type: 'other'};
+
+/** Retains legacy record indices while projecting only data used by the IP-08 algorithm. */
+export function ownedDatabaseRecords(index: KnowledgeIndex, budget: QueryBudget): DatabaseRecordView[] {
+ function project<T, U>(values: readonly T[], cost: number, entry: (value: T) => U): U[] {
+  reserve(budget.charge(32));
+  const result: U[] = [];
+  for (const value of values) {
+   reserve(budget.charge(cost));
+   result.push(entry(value));
+  }
+  return result;
+ }
+ const names = (values: readonly {name: string}[]) => project(values, 48, value => ({name: value.name}));
+ const groups = (values: readonly {columns: readonly string[]}[]) =>
+  project(values, 48, value => ({columns: project(value.columns, 16, column => column)}));
+ return project(projectionOwner(index).ordered, 64, ({record}) => {
+  switch (record.type) {
+   case 'entity': return {type: record.type, id: record.id, properties: names(record.properties)};
+   case 'database_table': return {type: record.type, id: record.id, columns: names(record.columns),
+    constraints: groups(record.constraints), indexes: groups(record.indexes)};
+   case 'database_mapping': return {type: record.type, id: record.id, property: record.property, column: record.column};
+   case 'procedure': return {type: record.type, parameters: names(record.parameters)};
+   case 'migration': return {type: record.type};
+   default: return {type: 'other'};
+  }
+ });
+}
+
+/** Internal constant-size presence/identity lookup for the unique global record. */
+export function ownedProjectId(index: KnowledgeIndex, reserve: (cost: number) => boolean): string | undefined | null {
+ if (!reserve(32)) return null;
+ return projectionOwner(index).projectId;
+}
+
+const projectionFields = Object.freeze({
+ project: ['scope_summary'], architecture: ['layers'], capability: [], feature: [],
+ requirement: ['status', 'acceptance_criteria'], decision: ['rationale', 'consequences'],
+ api: ['method', 'route', 'request', 'response'], entity: ['properties'],
+ database_table: ['schema', 'name', 'schema_coverage', 'columns', 'constraints', 'indexes'],
+ database_mapping: ['property', 'column', 'details'], migration: ['operation'],
+ procedure: ['name', 'parameters'],
+} as const satisfies {[Kind in RecordType]: readonly (keyof Extract<RecordProjectionData, {type: Kind}>)[]});
+
+const commonFields = ['id', 'type', 'title', 'description'] as const;
+
+/** Fixed shallow view used exclusively inside this module. Nested schemas have no extra fields. */
+function projectionView(index: KnowledgeIndex, id: string, reserve: (cost: number) => boolean): RecordProjectionData | null {
+ if (id.length > Math.floor((Number.MAX_SAFE_INTEGER - 128) / 12) || !reserve(128 + 12 * id.length)) return null;
+ const {record} = projectionOwner(index).ids.get(id) ?? invalid();
+ const data: Record<string, unknown> = {};
+ for (const field of [...commonFields, ...projectionFields[record.type]]) {
+  if (!reserve(32)) return null;
+  if (Object.hasOwn(record, field)) data[field] = record[field as keyof typeof record];
+ }
+ return data as RecordProjectionData;
+}
+
+/** Measures only the fixed projection. The one live plan owns a shallow bounded view. */
+export function prepareOwnedProjection(index: KnowledgeIndex, id: string, reserve: (cost: number) => boolean):
+ {bytes: number; copyWork: number; copy(): RecordProjectionData | null} | null {
+ const view = projectionView(index, id, reserve);
+ if (!view) return null;
+ const bytes = compactJsonBytes(view, reserve);
+ if (bytes === null || bytes > Math.floor(Number.MAX_SAFE_INTEGER / 24)) return null;
+ // This covers cloning (including nested keys and containers) and final data serialization.
+ const copyWork = 24 * bytes;
+ return {bytes, copyWork, copy: () => reserve(copyWork) ? structuredClone(view) : null};
+}
 export const INDEX_MAX_RECORDS=1000, INDEX_MAX_BYTES=16*1024*1024, INDEX_MAX_PATH_BYTES=1024*1024;
 const dirs: Readonly<Record<string,RecordType>> = Object.freeze({architecture:'architecture',capabilities:'capability',features:'feature',requirements:'requirement',decisions:'decision',apis:'api','database/entities':'entity','database/tables':'database_table','database/mappings':'database_mapping','database/migrations':'migration','database/procedures':'procedure'});
 const secret = /^(?:\.env.*|\.npmrc|\.netrc|\.pypirc|credentials(?:\..*)?|id_(?:rsa|dsa|ecdsa|ed25519)(?:\..*)?|.*\.(?:pem|key|p12|pfx))$/i;
@@ -48,5 +150,7 @@ export function createKnowledgeIndexWithPreflight(entries: readonly LocatedRecor
  records.sort((a,b)=>compare(a.record.id,b.record.id));
  const byType=new Map<RecordType,LocatedRecord[]>();for(const e of records){const group=byType.get(e.record.type)??[];group.push(e);byType.set(e.record.type,group);}
  const copy=(e:LocatedRecord):LocatedRecord=>({path:e.path,record:canonicalJson(e.record) as unknown as KnowledgeRecord});
- return Object.freeze({get(id:string){if(typeof id!=='string')return invalid();const e=ids.get(id);return e&&copy(e);},byType(type:RecordType){if(typeof type!=='string'||!Object.hasOwn(PREFIXES,type))return invalid();return (byType.get(type)??[]).map(copy);},all(){return records.map(copy);}});
+ const index=Object.freeze({get(id:string){if(typeof id!=='string')return invalid();const e=ids.get(id);return e&&copy(e);},byType(type:RecordType){if(typeof type!=='string'||!Object.hasOwn(PREFIXES,type))return invalid();return (byType.get(type)??[]).map(copy);},all(){return records.map(copy);}});
+ projectionOwners.set(index,{ids,ordered:records,projectId:byType.get('project')?.[0].record.id});
+ return index;
 }

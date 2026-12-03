@@ -122,3 +122,67 @@ IP-09-D-R01 independent review confirmed the original D-F01 reproductions and re
 IP-09-D including R01/R02 is independently APPROVED for its reviewed scope; D-F01 and D-F02 are closed for those scopes per `docs/reviews/IP-09-D-R02-REVIEW.md`. This supersedes historical pending and changes-requested entries. IP-09 integrated review is PENDING; final acceptance, the developer-owned checkpoint and exact-SHA cross-platform Node24 CI remain separate. No IP-10 is authorized.
 
 IP-09 independent integrated review is APPROVED for its reviewed scope, per `docs/reviews/IP-09-INTEGRATED-REVIEW.md`. This supersedes historical integrated-review-pending notes; final IP-09 developer acceptance remains PENDING. Checkpoint preparation is subject to independent review; the developer retains staging/commit/push responsibility, followed by exact-SHA Node24 cross-platform CI and explicit acceptance. The independent review examined architecture v3.0 sections 7 and 9; approved profile limitations remain. No IP-10 is authorized.
+
+## IP-10-A — BLOCKED/INCOMPLETE (2026-12-02)
+
+IP-09 is accepted at c868972d84f5e9c88586bd4e7437e5b9a2a539b2. IP-10-A is authorized but implementation and required local checks remain incomplete. IP-10-B and IP-10-C are not authorized. Final IP-10 acceptance remains pending.
+
+IP-10-A continuation remains INCOMPLETE: preliminary preflight and budget helpers and three focused tests exist, but the query API, selection, integration and required regression matrix are not implemented. Independent A review has not been reached.
+
+IP-10-A1 is PENDING INDEPENDENT A1 REVIEW after local primitive tests and regression checks. IP-10-A remains INCOMPLETE; A2–A4 require separate authorization and review. B/C remain unauthorized.
+
+Independent A1 review requested changes on A1-F01–F05. IP-10-A1-R01 — PENDING INDEPENDENT REVIEW after local corrections and verification; no finding is independently closed and A1 is not accepted. IP-10-A remains incomplete; A2–A4, B and C are not authorized.
+
+Independent R01 review closed A1-F01, F03, F04 and F05, verified the 4097-byte regression, and left F02 partially resolved and F06/F07 open. IP-10-A1-R02 — PENDING INDEPENDENT REVIEW after local corrections and checks; A1 is not accepted. IP-10-A remains incomplete; A2–A4, B and C are not authorized.
+
+IP-10-A1 including R01/R02 is accepted by the developer; A1-F01–F07 are closed for their reviewed scope. IP-10-A2 is authorized and in progress; A3/A4/B/C are not authorized. Final IP-10-A and IP-10 gates remain pending.
+
+IP-10-A2 — BLOCKED/INCOMPLETE: preliminary implementation and tests exist, but required construction accounting, boundary and isolation verification and full documentation remain incomplete. Independent A2 review has not been reached.
+
+IP-10-A2 — PENDING INDEPENDENT REVIEW. The continuation completed the owned context, bounded catalog accounting, coverage projection, and local Node 24 verification (36 focused, 548 total, 519 passed, 29 platform skips, zero failures). A1 acceptance stands. A3/A4/B/C remain unauthorized and the final A and IP-10 gates remain pending.
+
+The developer accepted IP-10-A2 on 2026-12-02 after independent review approved it. IP-10-A3 is authorized and in progress. A4/B/C remain unauthorized and the final A and IP-10 gates remain pending. See docs/reviews/IP-10-A2-FINAL-ACCEPTANCE.md.
+
+IP-10-A3 — PENDING INDEPENDENT REVIEW. The private selection and shared work accounting passed local Node 24 verification (49 focused, 561 total, 532 passed, 29 platform skips, zero failures). A1/A2 acceptance stands. A4/B/C remain unauthorized and the final A and IP-10 gates remain pending.
+
+The developer accepted IP-10-A3 after independent review approved it. IP-10-A4 is authorized and in progress. Integrated A acceptance remains pending. B/C remain unauthorized. See docs/reviews/IP-10-A3-FINAL-ACCEPTANCE.md.
+
+IP-10-A4 — PENDING INDEPENDENT REVIEW. The exported resolver, bounded result admission, and local integrated verification passed on Node 24 (62 focused, 574 total, 545 passed, 29 platform skips, zero failures).
+
+IP-10-A — PENDING INDEPENDENT A REVIEW. Developer acceptance of integrated A is pending. B/C remain unauthorized.
+
+## IP-10-B — IN PROGRESS
+
+The developer accepted A4 and integrated IP-10-A after independent architect approval. The acceptance applies to the working tree at the existing IP-09 checkpoint. See [A4 acceptance](reviews/IP-10-A4-FINAL-ACCEPTANCE.md) and [integrated A acceptance](reviews/IP-10-A-FINAL-ACCEPTANCE.md). B is authorized. C requires separate authorization.
+
+## IP-10-B — INCOMPLETE/BLOCKED
+
+The B implementation and focused checks are available. The unchanged A4 test asserts exactly two enumerable context exports. B requires two additional public exports, so the focused A/B run and full suite each stop short of a clean result. A remains accepted. B awaits resolution of the export assertion. C is unstarted and requires separate authorization.
+
+## IP-10-B — PENDING INDEPENDENT REVIEW
+
+The developer authorized the one-line A4 assertion update for the two additional B barrel exports. All 75 A/B focused tests and all 73 IP-07 focused tests passed. The full Node 24 run reported 587 total, 558 passed, 29 platform skips and zero failures, cancellations or todos. Typecheck, build, CLI and preservation checks passed. A remains accepted. B awaits independent review. C is unstarted and requires separate authorization.
+
+## IP-10-C — IN PROGRESS
+
+B has developer acceptance after independent architect approval. See [B final subphase acceptance](reviews/IP-10-B-FINAL-ACCEPTANCE.md). C is authorized. Integrated review and checkpoint preparation remain later gates.
+
+## IP-10-C — PENDING INDEPENDENT REVIEW
+
+A and B remain accepted. Local Node 24 verification passed. The full suite recorded 599 total, 570 passed, 29 platform skips and zero failures, cancellations or todos. All 87 A/B/C focused and 104 legacy-focused tests passed. The exact-lock cached runtime-only installation and installed-schema smoke passed in an isolated temp directory.
+
+## Integrated IP-10 — PENDING INDEPENDENT REVIEW
+
+C and the integrated IP-10 implementation await independent review. There is no new staged checkpoint or exact-SHA platform CI run. The developer retains staging, commit and push. IP-11 has not started.
+
+## IP-10-C-R01 — VERIFICATION BLOCKED ON AGGREGATE BOUNDARY ISOLATION
+
+The C-F01 accounting correction passed local Node 24 verification. The full suite recorded 603 total, 574 passed, 29 platform skips and zero failures, cancellations or todos. All 91 A/B/C/R01 and 104 legacy-focused tests passed, including the archived differentials. The isolated cached runtime-only install and smoke passed. Corrected work makes the genuine 9,999/10,000 end-to-end reference boundary unreachable. Exact aggregate-counter isolation through a small production seam is awaiting separate authorization. A and B remain accepted. C and integrated IP-10 remain unaccepted. IP-11 has not started.
+
+## IP-10-C-R01 — PENDING INDEPENDENT REVIEW
+
+The architect authorized extraction of the existing aggregate admission predicate and its single C call-site change. The production helper admits 9,999 and 10,000 occurrences and rejects 10,001 without counter mutation. Genuine full-query fixtures continue to show earlier work refusal. C and integrated IP-10 await independent review.
+
+## 2026-12-03 IP-10 implementation acceptance
+
+The developer accepted the architect-approved IP-10 implementation, including C-R01. C-F01 is closed for its reviewed scope and no R02 is required. This notice supersedes prior pending implementation-review status. Checkpoint preparation awaits independent review. Final acceptance awaits a developer-owned checkpoint, exact-SHA Node 24 platform CI and explicit acceptance. IP-11 remains unauthorized. See [implementation acceptance](reviews/IP-10-IMPLEMENTATION-ACCEPTANCE.md).

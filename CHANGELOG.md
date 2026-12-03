@@ -166,3 +166,7 @@ IP-09-C implementation received independent subdivision approval; its dependency
 - IP-09-D including R01/R02 passed independent corrective review; D-F01 and D-F02 are closed for the reviewed scopes. IP-09 integrated review is pending; overall acceptance remains a separate gate.
 
 - Independent integrated IP-09 review approved the reviewed scope. Final developer acceptance remains pending after checkpoint review, developer-owned commit/push and exact-SHA Node24 cross-platform CI.
+
+## 2026-12-03 IP-10 implementation acceptance
+
+The developer accepted the architect-approved IP-10 implementation, including C-R01. C-F01 is closed for its reviewed scope and no R02 is required. This notice supersedes prior pending implementation-review status. Checkpoint preparation awaits independent review. Final acceptance awaits a developer-owned checkpoint, exact-SHA Node 24 platform CI and explicit acceptance. IP-11 remains unauthorized. See [implementation acceptance](docs/reviews/IP-10-IMPLEMENTATION-ACCEPTANCE.md).
