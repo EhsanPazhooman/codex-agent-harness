@@ -174,3 +174,25 @@ The developer accepted the architect-approved IP-10 implementation, including C-
 IP-10 received final architect and explicit developer acceptance at `ae25d4e517173b824e36f2fd9569da5f06e886a2`. Final CI run 127329878194 on Node 24.22.3 recorded Ubuntu 605 passed, Windows 583 passed and 22 skipped, and macOS 597 passed and 8 skipped, with zero failures. IP-10-CI-F01 is closed. IP-11-A adds read-only bootstrap observation and remains pending independent review.
 
 IP-11-A, including R01 and R02, received final architect and explicit developer acceptance. A-F01 and A-F02 are closed. IP-11-B adds candidate validation and an in-memory staging plan bound to an explicit decision. IP-11-B is pending independent review.
+
+IP-11, including A/R01/R02 and B/R01, received final architect and explicit developer acceptance at `6a82f78d6a32d82484db73389bb8a571bd1ca6d8`. B-F01 is closed. Final CI run `127407401773` on Node 24.22.3/npm 11.19.1 passed on Ubuntu (660 passed), Windows (638 passed, 22 skipped), and macOS (652 passed, 8 skipped), with zero failures.
+
+IP-12-A implements transaction metadata validation, exclusive local locking and a read gate. Independent review and developer acceptance are pending. Apply, recovery takeover and baseline acceptance belong to later packages.
+
+IP-12-A received final architect and developer acceptance as an uncommitted layer over `6a82f78d6a32d82484db73389bb8a571bd1ca6d8`. Independent verification recorded Linux 694 passed and 6 capability skips and Windows 669 passed and 31 skips, with zero failures across 700 tests.
+
+IP-12-B implements genuine-owner first-bootstrap apply, guarded journal publication, and explicit process-crash recovery. Independent review and developer acceptance are pending. IP-12-C has not started.
+
+IP-12-B and B-R01 received final architect and developer acceptance as part of the uncommitted IP-12 layer on `6a82f78d6a32d82484db73389bb8a571bd1ca6d8`. Independent Linux verification of B ran 769 tests with 763 passed and six capability skips. Independent R01 verification passed the 171-test focused suite. The accepted starting suite for C contains 776 tests.
+
+IP-12-C adds incremental preparation and whole-candidate validation, explicit lifecycle and review decisions, guarded publication, raw rollback and process-crash recovery. C and integrated IP-12 are pending independent review. Exact-commit three-platform CI follows the developer-controlled checkpoint. IP-13 remains pending.
+
+IP-12-C-R01 rechecks the full IP-04 source comparison at incremental freshness boundaries and retains the comparison through recovery finish. C and R01 are pending independent review. The integrated acceptance checkpoint still requires full and three-platform verification.
+
+## 2026-12-03 — IP-12 implementation acceptance and checkpoint preparation
+
+The architect and developer accepted the implementations of IP-12-A, IP-12-B/R01, and IP-12-C/R01. The C/R01 finding on retained source comparison validity is closed in its reviewed scope. This entry supersedes the earlier pending implementation-review notes.
+
+The submitted C/R01 focused verification on Windows with Node 24.16.0 recorded 97 passes and one skip across 98 incremental tests and 24 passes and four skips across 28 IP-04 controls. Independent Linux focused verification on Node 22.16.0 passed all 12 new regressions across separate runs and recorded 26 passes and two skips in IP-04 controls. Typecheck and build passed in that independent run.
+
+The integrated checkpoint expects 874 tests. Final IP-12 acceptance awaits checkpoint verification review, the developer-owned commit and push, successful exact-commit Ubuntu, Windows, and macOS CI, and explicit developer acceptance. IP-13 remains pending. The existing cooperative filesystem, same-device hardlink, and recovery limitations still apply.

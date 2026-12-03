@@ -28,6 +28,7 @@ function ineligible(reason: string): never {
 
 export async function observeManaged(root: ProjectRoot, identity: RootIdentity, targets: string[]) {
  const stamps: Record<string, readonly number[]> = Object.create(null);
+ const exactStamps: Record<string, readonly [bigint, bigint, bigint, bigint]> = Object.create(null);
  const directories: ManagedObservation['directories'] = [];
  let entries = 0, managedEntries = 0;
  const absolute = (name: string) => join(root.canonical, name);
@@ -36,15 +37,22 @@ export async function observeManaged(root: ProjectRoot, identity: RootIdentity, 
   if (stat.isSymbolicLink() || !stat.isDirectory()) return ineligible('Managed directory is unavailable or unsafe.');
   return [stat.dev, stat.ino, stat.mtimeMs, stat.ctimeMs] as const;
  }
+ async function exactStamp(name: string) {
+  const stat = await fs.lstat(absolute(name), {bigint: true});
+  if (stat.isSymbolicLink() || !stat.isDirectory()) return ineligible('Managed directory is unavailable or unsafe.');
+  return [stat.dev, stat.ino, stat.mtimeNs, stat.ctimeNs] as const;
+ }
  async function checked() {
   try { await checkRoot(root, identity); } catch { changed(); }
   for (const name of Object.keys(stamps)) {
-   if (!isDeepStrictEqual(await stamp(name), stamps[name])) changed();
+   if (!isDeepStrictEqual(await stamp(name), stamps[name]) ||
+       !isDeepStrictEqual(await exactStamp(name), exactStamps[name])) changed();
   }
  }
  async function names(parent: string) {
   await checked();
   stamps[parent] ??= await stamp(parent);
+  exactStamps[parent] ??= await exactStamp(parent);
   const found = new Map<string, string>();
   const dir = await fs.opendir(absolute(parent), {encoding: 'buffer'} as unknown as Parameters<typeof fs.opendir>[1]);
   try {
@@ -116,7 +124,7 @@ export async function observeManaged(root: ProjectRoot, identity: RootIdentity, 
   await checked();
   directories.sort((a, b) => compare(a.path, b.path));
   const observation: ManagedObservation = {directories, expectedAbsent: [...new Set([...targets, ...outputs])].sort(compare)};
-  return {observation, stamps};
+  return {observation, stamps, exactStamps, harnessNames: harnessNames ? [...harnessNames.values()].sort(compare) : null};
  } catch (error) {
   try { await checkRoot(root, identity); } catch { changed(); }
   if (error instanceof InfrastructureError) throw error;

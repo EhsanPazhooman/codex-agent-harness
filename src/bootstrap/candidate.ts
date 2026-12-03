@@ -88,6 +88,8 @@ interface CandidateState {
  report: BootstrapCandidateReport;
  artifacts: BootstrapArtifact[];
  stamps: Awaited<ReturnType<typeof observeManaged>>['stamps'];
+ exactStamps: Awaited<ReturnType<typeof observeManaged>>['exactStamps'];
+ harnessNames: string[] | null;
 }
 interface CandidateOwners {
  candidates: WeakMap<BootstrapCandidate, CandidateState>;
@@ -100,7 +102,13 @@ export function createCandidateEngine() {
  return {
   build: (preparation: BootstrapPreparation, state: PreparationState, input: unknown, recheck: () => Promise<void>) =>
    buildCandidate(owners.candidates, preparation, state, input, recheck),
-  authorize: (candidate: BootstrapCandidate, input: unknown) => authorize(owners, candidate, input)
+  authorize: (candidate: BootstrapCandidate, input: unknown) => authorize(owners, candidate, input),
+  handoff: (approved: ApprovedBootstrapCandidate) => {
+   const state = owners.approved.get(approved) ?? invalid();
+   return {preparation: state.candidate.preparation, plan: structuredClone(state.plan),
+    stamps: structuredClone(state.candidate.stamps), exactStamps: structuredClone(state.candidate.exactStamps),
+    harnessNames: state.candidate.harnessNames?.slice() ?? null, counts: structuredClone(state.candidate.report.counts)};
+  }
  };
 }
 
@@ -282,7 +290,8 @@ async function buildCandidate(candidates: CandidateOwners['candidates'], prepara
   report: () => structuredClone(candidates.get(candidate)!.report),
   artifacts: () => structuredClone(candidates.get(candidate)!.artifacts)
  });
- candidates.set(candidate, {preparation, report, artifacts, stamps: last.stamps});
+ candidates.set(candidate, {preparation, report, artifacts, stamps: last.stamps, exactStamps: last.exactStamps,
+  harnessNames: last.harnessNames});
  return candidate;
 }
 

@@ -1,0 +1,15 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://codexagentharness.local/schemas/sync-state.schema.yaml
+type: object
+additionalProperties: false
+required: [schema_version, transaction_id, plan_hash, status, phase, recovery_required, outcome]
+properties:
+  schema_version: {const: 1}
+  transaction_id: {$ref: 'sync-lock.schema.yaml#/$defs/transaction_id'}
+  plan_hash: {$ref: '#/$defs/digest'}
+  status: {enum: [pending, failed, synced]}
+  phase: {enum: [prepared, applying, completed]}
+  recovery_required: {type: boolean}
+  outcome: {enum: [null, committed, rolled_back]}
+$defs:
+  digest: {type: string, minLength: 71, maxLength: 71, pattern: '^sha256:[0-9a-f]{64}$'}

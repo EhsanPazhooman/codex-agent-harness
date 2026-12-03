@@ -1,5 +1,6 @@
 import { createCandidateEngine, type BootstrapCandidate } from './candidate';
 import { isAbsolute, normalize, posix } from 'node:path';
+import { lstat } from 'node:fs/promises';
 import { isDeepStrictEqual, types } from 'node:util';
 import { isKnownExotic } from '../context/exotic';
 import { preflightContextInput } from '../context/preflight';
@@ -9,7 +10,7 @@ import { captureRoot, checkRoot, probeAbsence, type RootIdentity } from '../sour
 import { MAX_FILE_BYTES, readBytes } from '../infrastructure/filesystem';
 import { hashBytes } from '../infrastructure/hashing';
 import { validateGraphReferences } from '../graph/validation';
-import { parseYaml } from '../infrastructure/yaml';
+import { canonicalJson, parseYaml } from '../infrastructure/yaml';
 import { validateConfig } from '../config/validation';
 import { scanSourceInventory } from '../source/inventory';
 import { validateSourceInventoryForPersistence } from '../source/state-validation';
@@ -31,6 +32,7 @@ export interface BootstrapPreparation { report(): BootstrapPreparationReport }
 const owners = new WeakMap<BootstrapPreparation, {
  root: ProjectRoot;
  identity: RootIdentity;
+ exactIdentity: {dev: bigint; ino: bigint};
  analysis: ProjectStructuralResult;
  report: BootstrapPreparationReport;
 }>();
@@ -63,19 +65,32 @@ function readProjectContext(input: unknown): ProjectContext {
  preflightContextInput(fields);
  return validateProjectContext(fields);
 }
-async function configBytes(root: ProjectRoot, identity: RootIdentity): Promise<Buffer> {
+interface TransactionReadBudget {
+ visit(): void;
+ read(bytes: number): void;
+ hash(bytes: Buffer): string;
+}
+
+async function configBytes(root: ProjectRoot, identity: RootIdentity | undefined, guard?: () => Promise<void>,
+ budget?: TransactionReadBudget): Promise<Buffer> {
  const name = 'harness.yaml';
  try {
-  return await readBytes(root, name, {kind: 'configuration'}, MAX_FILE_BYTES, Infinity, undefined, undefined, {
+  return await readBytes(root, name, {kind: 'configuration'}, MAX_FILE_BYTES, budget ? 2000 : Infinity,
+   budget ? () => budget.visit() : undefined, undefined, {
    maxBytes: MAX_FILE_BYTES + 1,
    onRead: () => {},
    beforeContentRead: async () => {
-    try { await checkRoot(root, identity); } catch { change(); }
+    budget?.read(MAX_FILE_BYTES);
+    if (identity) {
+     try { await checkRoot(root, identity); } catch { change(); }
+    }
+    await guard?.();
    }
   });
  }
  catch (error) {
   if (!(error instanceof InfrastructureError) || error.code !== 'FILE_NOT_FOUND') throw error;
+  if (!identity) throw new InfrastructureError('FILE_READ_FAILURE', 'Unable to confirm configuration availability.');
   // The reader also uses FILE_NOT_FOUND for an inaccessible parent.
   if (await probeAbsence(root, identity, {include: [name], exclude: []}, name)) {
    throw new InfrastructureError('MISSING_CONFIG', 'harness.yaml was not found.');
@@ -97,8 +112,10 @@ export async function prepareBootstrap(root:ProjectRoot, projectContext:unknown,
  }
  const context = readProjectContext(projectContext);
  const captured = await captureRoot({canonical});
+ const exactIdentity = await exactRoot(captured.root);
  async function ensureRoot(): Promise<void> {
-  try { await checkRoot(captured.root, captured.identity); } catch { change(); }
+  try { await checkRoot(captured.root, captured.identity); await checkExactRoot(captured.root, exactIdentity); }
+  catch { change(); }
  }
  async function observe<T>(operation: () => Promise<T>): Promise<T> {
   await ensureRoot();
@@ -110,7 +127,8 @@ export async function prepareBootstrap(root:ProjectRoot, projectContext:unknown,
   await ensureRoot();
   return result;
  }
- const readConfig = () => observe(() => configBytes(captured.root, captured.identity));
+ const readConfig = () => observe(() => configBytes(captured.root, captured.identity,
+  () => checkExactRoot(captured.root, exactIdentity)));
  const bytes = await readConfig();
  let text:string; try { text=new TextDecoder('utf-8',{fatal:true}).decode(bytes); } catch { throw new InfrastructureError('INVALID_UTF8','File is not valid UTF-8.'); }
  const config=validateConfig(parseYaml(text)); const configHash=hashBytes(bytes);
@@ -146,7 +164,7 @@ export async function prepareBootstrap(root:ProjectRoot, projectContext:unknown,
   }
  };
  const owner: BootstrapPreparation = Object.freeze({report: () => structuredClone(owners.get(owner)!.report)});
- owners.set(owner, {root: captured.root, identity: captured.identity, analysis, report});
+ owners.set(owner, {root: captured.root, identity: captured.identity, exactIdentity, analysis, report});
  return owner;
 }
 
@@ -158,19 +176,63 @@ export type {
 const candidateEngine = createCandidateEngine();
 export const authorizeBootstrapCandidate = candidateEngine.authorize;
 
+/** Internal read-only projection of the analyzer held by the genuine preparation owner. */
+export function buildSyncObservation(preparation: BootstrapPreparation,
+ records: Parameters<typeof buildAnalyzedGraph>[1], semantic: GraphDocument) {
+ const state = owners.get(preparation);
+ if (!state) return invalid();
+ return buildAnalyzedGraph(state.analysis, records, semantic);
+}
+
+async function exactRoot(root: ProjectRoot) {
+ const stat = await lstat(root.canonical, {bigint: true}).catch(() => change());
+ if (!stat.isDirectory() || stat.isSymbolicLink()) return change();
+ return {dev: stat.dev, ino: stat.ino};
+}
+
+async function checkExactRoot(root: ProjectRoot, expected: Awaited<ReturnType<typeof exactRoot>>): Promise<void> {
+ const found = await exactRoot(root);
+ if (found.dev !== expected.dev || found.ino !== expected.ino) return change();
+}
+
+/** Internal detached data for the production transaction boundary. */
+export function approvedBootstrapHandoff(candidate: import('./candidate').ApprovedBootstrapCandidate) {
+ const {preparation, ...candidateData} = candidateEngine.handoff(candidate);
+ const state = owners.get(preparation);
+ if (!state) return invalid();
+ return {...candidateData, root: {...state.root}, identity: {...state.identity},
+  exactIdentity: {...state.exactIdentity}, inventory: structuredClone(state.report.inventory)};
+}
+
+/** Re-observe the complete inventory under an already checked bootstrap root. */
+export async function recheckBootstrapSource(root: ProjectRoot, identity: RootIdentity | undefined, configHash: string,
+ expected: SourceInventory, extraManagedExclusions = 0, guard?: () => Promise<void>, budget?: TransactionReadBudget): Promise<void> {
+ const ensure = async () => { if (identity) await checkRoot(root, identity); await guard?.(); };
+ const readHash = async () => {
+  const bytes = await configBytes(root, identity, guard, budget);
+  return budget ? budget.hash(bytes) : hashBytes(bytes);
+ };
+ try {
+  await ensure();
+  if (await readHash() !== configHash) return change();
+  const current = validateSourceInventoryForPersistence(await scanSourceInventory(root, expected.scope));
+  const inventory = extraManagedExclusions === 0 ? expected : {
+   ...expected, exclusions: {...expected.exclusions, mandatory: expected.exclusions.mandatory + extraManagedExclusions},
+  };
+  if (!isDeepStrictEqual(current, extraManagedExclusions || guard ? canonicalJson(inventory) : inventory)) return change();
+  if (await readHash() !== configHash) return change();
+  await ensure();
+ } catch (error) {
+  if (budget && error instanceof InfrastructureError && ['SYNC_LIMIT', 'RECOVERY_REQUIRED'].includes(error.code)) throw error;
+  return change();
+ }
+}
+
 export async function validateBootstrapCandidate(preparation: BootstrapPreparation, input: unknown): Promise<BootstrapCandidate> {
  const state = owners.get(preparation);
  if (!state) return invalid();
- const recheck = async () => {
-  const {root, identity, report} = state;
-  try {
-   await checkRoot(root, identity);
-   if (hashBytes(await configBytes(root, identity)) !== report.configHash) return change();
-   const current = validateSourceInventoryForPersistence(await scanSourceInventory(root, report.inventory.scope));
-   if (!isDeepStrictEqual(current, report.inventory)) return change();
-   if (hashBytes(await configBytes(root, identity)) !== report.configHash) return change();
-   await checkRoot(root, identity);
-  } catch { return change(); }
- };
+ const {root, identity, report, exactIdentity} = state;
+ const recheck = () => recheckBootstrapSource(root, identity, report.configHash, report.inventory,
+  0, () => checkExactRoot(root, exactIdentity));
  return candidateEngine.build(preparation, state, input, recheck);
 }
