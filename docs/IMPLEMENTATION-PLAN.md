@@ -170,3 +170,7 @@ The architect authorized extraction of the existing aggregate admission predicat
 ## 2026-12-03 IP-10 implementation acceptance
 
 The developer accepted the architect-approved IP-10 implementation, including C-R01. C-F01 is closed for its reviewed scope and no R02 is required. This notice supersedes prior pending implementation-review status. Checkpoint preparation awaits independent review. Final acceptance awaits a developer-owned checkpoint, exact-SHA Node 24 platform CI and explicit acceptance. IP-11 remains unauthorized. See [implementation acceptance](reviews/IP-10-IMPLEMENTATION-ACCEPTANCE.md).
+
+IP-10 received final architect and explicit developer acceptance at `ae25d4e517173b824e36f2fd9569da5f06e886a2`. Final CI run 127329878194 on Node 24.22.3 recorded Ubuntu 605 passed, Windows 583 passed and 22 skipped, and macOS 597 passed and 8 skipped, with zero failures. IP-10-CI-F01 is closed. IP-11-A adds read-only bootstrap observation and remains pending independent review.
+
+IP-11-A, including R01 and R02, received final architect and explicit developer acceptance. A-F01 and A-F02 are closed. IP-11-B adds candidate validation and an in-memory staging plan bound to an explicit decision. IP-11-B is pending independent review.
