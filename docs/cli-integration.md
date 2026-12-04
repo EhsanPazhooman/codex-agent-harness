@@ -92,3 +92,40 @@ codexagentharness --json requirement fingerprint
 Provide one complete Requirement JSON object on noninteractive stdin, for example by redirecting a local UTF-8 JSON file into the command. The only optional argument is one `--json`, before `requirement` or after `fingerprint`. Extra arguments are refused before reading stdin. The helper uses the same strict stdin reader and its 32 MiB, 67 level and 250,000 visit limits. Core enforces the Requirement contract and existing canonical YAML persistence limits.
 
 JSON success has `data: { "fingerprint": "sha256:..." }` and empty warnings and errors. Human success prints only the digest. A refusal uses the standard exit status and sanitized diagnostics. The helper reads no target project files, performs no writes and needs no project context. Compute the digest separately for each complete predecessor and proposed requirement. Use those values in a developer-approved lifecycle decision for Core to validate at whole-proposal preview. The digest covers the complete record, including status and evidence. Transition validation and transaction approval are separate steps. Apply uses the preview receipt's CLI `approvalFingerprint`.
+
+
+## Core init and preview
+
+`codexagentharness init --root DIRECTORY [--config-stdin] [--preview | --review-fingerprint SHA256 --reason REASON] [--json]`
+
+Use an existing canonical absolute directory. With --config-stdin, supply exactly one developer-authored JSON Harness config object on noninteractive stdin. The wire limit is 1 MiB. Config is required to create harness.yaml; existing valid config is preserved byte-for-byte.
+
+POSIX preview example
+
+```sh
+codexagentharness init --root "/work/my project" --config-stdin --preview --json < harness-config.json
+```
+
+Windows CMD preview example
+
+```cmd
+codexagentharness init --root "C:\work\my project" --config-stdin --preview --json < harness-config.json
+```
+
+Preview acquires no lease and reports eligibility or blockers through a successful observation envelope when the plan can be inspected. For initial creation with existing instructions or ignore rules, replay the configuration input if used, remove --preview and supply the exact preview digest via --review-fingerprint with an explicit bounded single-line --reason. Review acknowledges preservation of existing bytes. For an eligible fresh project, remove --preview to execute. A healthy current manifest with no additions yields a no-write `unchanged` result. Refused execution uses the four-field CLI error envelope and a nonzero exit. Uncertain outcomes require manual inspection before retrying. Native assets remain deferred.
+
+
+## Installation Doctor and Native preview
+
+Use `codexagentharness doctor --root DIRECTORY --installation --json` with an existing canonical absolute directory. A successful read-only assessment, including a clean uninstalled root or valid shared drift, exits 0. Integrity, path, config and Sync failures exit 1 with diagnostics and null data. Ordinary doctor retains its existing contract.
+
+Use `codexagentharness init --root DIRECTORY --native --preview --json` to see the static Native assessment. It exits 0 when a bounded diagnostic preview is available and reports execution blocked. Native opt-in execution exits 1 with NATIVE_BINDING_UNVERIFIED even with syntactically valid review arguments. The Native option rejects config stdin. Default init remains Core-only.
+
+
+## 2026-12-04 - IP-16 Core Installer checkpoint scope
+
+Default `init --root DIRECTORY [--json]` is Core-only. Use an existing canonical absolute root. For first-install preview with developer-authored JSON on stdin, use `codexagentharness init --root DIRECTORY --config-stdin --preview --json`. If the preview requires acknowledgement of existing shared files, pass its exact digest via `--review-fingerprint SHA256` with `--reason REASON` on execution and repeat the config input where needed. Existing bytes are preserved. A healthy repeat init returns `unchanged` without writes or a lease.
+
+`codexagentharness doctor --root DIRECTORY --installation --json` is read-only and can report healthy Core even while Native remains unverified. Ordinary Doctor is unchanged. The installation mode assesses config, state and installation integrity without launching a Native host. Its outcome does not establish analyzer readiness, source freshness, full installation or Native activation.
+
+`codexagentharness init --root DIRECTORY --native --preview --json` reports a blocked execution, null review fingerprint and `NATIVE_BINDING_UNVERIFIED`. This diagnostic observation carries no execution authority. Actual Native opt-in refuses before acquiring a lease, even with a syntactically valid review. Conflicts, partial claims and Native config coexistence limits remain enforced. IP-18 owns the remaining Native implementation and verification as a complete v0.1.0 release gate.

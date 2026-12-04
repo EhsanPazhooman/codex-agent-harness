@@ -243,3 +243,27 @@ Added two advisory Codex hook templates and restrictive native Git rules. The de
 The architect and developer accepted the reviewed IP-15 hooks and Rules templates, the single authorized IP-14 exact-list adaptation, and the limited Windows Native Smoke with endpoint preservation. This supersedes the earlier implementation-pending-review note. Nine new top-level regression tests bring the expected integrated baseline to 931. Active project-layer Rules discovery remains unobserved and is deferred to IP-18. See [Native Codex hooks and rules](docs/codex-hooks-rules.md).
 
 Independent checkpoint review, a developer-owned commit and push, successful exact-commit Ubuntu, Windows and macOS Node 24 CI, and explicit developer acceptance remain required. IP-16 remains unstarted.
+
+
+## 2026-12-04 — IP-16-A implementation pending review
+
+IP-16-A adds Manifest v1, the fixed package asset catalog, and the read-only installation planner on accepted IP-15 commit `c73c9de353d47fa0e36e76d761f558cbb4e0d33b`. Sixteen focused tests bring the expected integrated baseline to 947. Native candidates are deferred. Independent architect review is pending, and IP-16-B and IP-16-C remain unstarted. See [installer planning](docs/installer.md).
+
+
+## 2026-12-04 — IP-16-B implementation pending review
+
+IP-16-A is accepted. IP-16-B adds create-only core publication under the genuine Sync lease and CLI init with read-only preview. Eleven focused tests bring the expected integrated baseline to 958. Independent architect review is pending. IP-16-C remains unstarted.
+
+
+## IP-16-C partial implementation pending independent review
+
+IP-16-A and IP-16-B are accepted. IP-16-C adds read-only installation Doctor and a blocked Native preview. Six focused tests bring the expected integrated baseline to 964. Native publication remains gated on a verified production launcher. IP-17 through IP-19 remain unstarted.
+
+
+## 2026-12-04 - IP-16 Core Installer checkpoint scope
+
+The developer accepted the reviewed IP-16 work for the Core Installer milestone. It includes Manifest v1, read-only plans, create-only Core init under the cooperative Sync lease, and installation-aware Doctor. The expected integrated baseline is 964 tests.
+
+Native launcher binding, publication of the five Native resources, guarded manifest extension and installed-project Native Smoke move to IP-18 as mandatory v0.1.0 release gates. The Native refusal gate remains in effect.
+
+Independent checkpoint review, a developer-owned commit and push, successful exact-commit Ubuntu, Windows and macOS Node 24 CI, and explicit developer acceptance remain required. IP-17 through IP-19 remain unstarted.

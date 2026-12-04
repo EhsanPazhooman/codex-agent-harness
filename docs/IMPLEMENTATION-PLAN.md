@@ -245,3 +245,29 @@ The proposed IP-15 templates target the verified Codex 0.172.0 host contract. Ni
 IP-15 has passed architect and developer review for the limited implementation and Windows Native Smoke scope. This supersedes earlier pending implementation and smoke statuses. The expected integrated baseline is 931 tests. Local integrated Node 24 regression and exact-commit CI are separate gates. Active project-layer Rules discovery remains unobserved. IP-18 owns that verification and Native POSIX execution. IP-16 owns production launcher binding, installed-project configuration integration and ownership. IP-17 through IP-19 remain future work. See [Native Codex hooks and rules](codex-hooks-rules.md).
 
 Independent checkpoint review, a developer-owned commit and push, successful exact-commit Ubuntu, Windows and macOS Node 24 CI, and explicit developer acceptance remain required. IP-16 remains unstarted.
+
+
+## 2026-12-04 — IP-16-A implementation pending review
+
+IP-16-A adds Manifest v1, the fixed package asset catalog, and the read-only installation planner on accepted IP-15 commit `c73c9de353d47fa0e36e76d761f558cbb4e0d33b`. Sixteen focused tests bring the expected integrated baseline to 947. Native candidates are deferred. Independent architect review is pending, and IP-16-B and IP-16-C remain unstarted. See [installer planning](installer.md).
+
+
+## 2026-12-04 — IP-16-B implementation pending review
+
+IP-16-A is accepted. IP-16-B adds create-only core publication under the genuine Sync lease and CLI init with read-only preview. Eleven focused tests bring the expected integrated baseline to 958. Independent architect review is pending. IP-16-C remains unstarted.
+
+
+## IP-16-C partial implementation pending independent review
+
+IP-16-A and IP-16-B are accepted. IP-16-C adds read-only installation Doctor and a blocked Native preview. Six focused tests bring the expected integrated baseline to 964. Native publication remains gated on a verified production launcher. IP-17 through IP-19 remain unstarted.
+
+
+## 2026-12-04 - IP-16 Core Installer checkpoint scope
+
+IP-16 is the Core Installer milestone for this checkpoint. The approved scope supersedes earlier pending plans that assigned production Native installation to IP-16. Core delivers Manifest v1, ownership, idempotent init, installation-aware Doctor, and safe refusal of unverified Native installation. The expected integrated baseline is 964 tests.
+
+IP-17 covers upgrades and migrations for supported contracts with ownership and Knowledge preservation. Its migration scope excludes deferred Native publication and fixture assets carry no production ownership. IP-18 must implement and verify production binding, opt-in publication of the five Native resources, and guarded manifest extension. It must also verify installation-aware readiness distinctions, installed-project Native Smoke, project-layer Rules discovery, supported POSIX Native execution and representative safety and failure behavior. An unresolved binding requires an explicit architecture decision.
+
+These IP-18 deliverables block the complete v0.1.0 release in IP-19. Any further scope relaxation requires explicit developer approval. Milestone ordering remains IP-17, IP-18 and IP-19 after this checkpoint.
+
+Independent checkpoint review, a developer-owned commit and push, successful exact-commit Ubuntu, Windows and macOS Node 24 CI, and explicit developer acceptance remain required. IP-17 through IP-19 remain unstarted.

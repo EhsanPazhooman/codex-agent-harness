@@ -9,10 +9,13 @@ import type { ReadData } from './cli/read-project';
 const help = `Usage: codexagentharness [--help | --version] [--json]
        codexagentharness status [--root DIRECTORY] [--json]
        codexagentharness doctor [--root DIRECTORY] [--json]
+       codexagentharness doctor --root DIRECTORY --installation [--json]
        codexagentharness (validate | graph validate) [--root DIRECTORY] [--json]
        codexagentharness coverage [--root DIRECTORY] [--project-id ID] [--branch BRANCH] [--json]
        codexagentharness (context | impact) TARGET [--root DIRECTORY] [--project-id ID] [--branch BRANCH] [--config-path PATH] [--json]
        codexagentharness index [--root DIRECTORY] [--json]
+       codexagentharness init --root DIRECTORY [--config-stdin] [--preview | --review-fingerprint SHA256 --reason REASON] [--json]
+       codexagentharness init --root DIRECTORY --native --preview [--json]
        codexagentharness requirement fingerprint [--json]
        codexagentharness (bootstrap | sync) prepare --project-id ID [--branch BRANCH] [--config-path PATH] [--root DIRECTORY] [--json]
        codexagentharness (bootstrap | sync) apply (--preview | --fingerprint SHA256 --reason REASON) --project-id ID [--branch BRANCH] [--config-path PATH] [--root DIRECTORY] [--json]
@@ -21,6 +24,8 @@ const help = `Usage: codexagentharness [--help | --version] [--json]
 TARGET is an exact ID, --path PATH, --keyword TEXT, or --symbol NAME [--in-file PATH].
 Sync apply always requires --status pending|synced. Recovery finish requires --project-id ID and permits --branch BRANCH.
 Example (POSIX): codexagentharness bootstrap apply --preview --project-id example --json < proposal.json
+Init preview (POSIX): codexagentharness init --root "/work/my project" --config-stdin --preview --json < harness-config.json
+Init preview (CMD): codexagentharness init --root "C:\\work\\my project" --config-stdin --preview --json < harness-config.json
 
 Commands:
   status          Inspect recorded sync metadata
@@ -73,6 +78,22 @@ function humanText(data: Data): string {
 
 async function main(args: string[]): Promise<void> {
   const first = args[0] === '--json' ? args[1] : args[0];
+  if (first === 'doctor' && args.includes('--installation')) {
+    const { runInstallationDoctor }: typeof import('./cli/installation-doctor') = require('./cli/installation-doctor');
+    const output = await runInstallationDoctor(args);
+    if (output.stdout) process.stdout.write(output.stdout);
+    if (output.stderr) process.stderr.write(output.stderr);
+    process.exitCode = output.ok ? 0 : 1;
+    return;
+  }
+  if (first === 'init') {
+    const { runInit }: typeof import('./cli/init') = require('./cli/init');
+    const output = await runInit(args);
+    if (output.stdout) process.stdout.write(output.stdout);
+    if (output.stderr) process.stderr.write(output.stderr);
+    process.exitCode = output.ok ? 0 : 1;
+    return;
+  }
   if (first === 'requirement') {
     const { runRequirementFingerprint }: typeof import('./cli/requirement-fingerprint') = require('./cli/requirement-fingerprint');
     const result = await runRequirementFingerprint(args);

@@ -3,6 +3,7 @@ import type { BigIntStats } from 'node:fs';
 import * as fs from 'node:fs/promises';
 import { approvedBootstrapHandoff, type ApprovedBootstrapCandidate } from '../bootstrap';
 import { InfrastructureError } from '../infrastructure/errors';
+import { hashBytes as installerHash } from '../infrastructure/hashing';
 import type { ProjectRoot } from '../infrastructure/paths';
 import { serializeYaml } from '../infrastructure/yaml';
 import { validateSyncLock } from './contracts';
@@ -48,6 +49,32 @@ const liveLocks = new Map<string, SyncLock>();
 const acquiring = new Map<string, number>();
 const attempted = new WeakSet<ApprovedBootstrapCandidate>();
 const incrementalLeases = new WeakSet<SyncLock>();
+const installerLeases = new WeakSet<SyncLock>();
+
+/** Internal installer domain. Acquisition and release use the normal Sync lease. */
+export async function acquireInstallerLease(root: ProjectRoot): Promise<SyncLock> {
+  const lock = await acquireSyncLock(root);
+  installerLeases.add(lock);
+  return lock;
+}
+
+export function installerSyncObserver(input: ProjectRoot, lock?: SyncLock) {
+  const root = captureRootInput(input);
+  const observation = new Observation(root);
+  return async () => {
+    const owner = lock && owners.get(lock);
+    if (lock && (!owner || !installerLeases.has(lock) || owner.releasing ||
+        owner.root.canonical !== root.canonical || liveLocks.get(root.canonical) !== lock)) return invalid();
+    const result = await observation.survey(owner && {rootStat: owner.rootStat, harnessStat: owner.harnessStat, lock: owner});
+    if (owner && (!result.inspection.readable || owners.get(lock!) !== owner || owner.releasing)) return uncertain();
+    const {observed, inspection} = result;
+    return {
+      status: !owner && inspection.status === 'clear' && hasLocalSyncOwner(root) ? 'locked' as const : inspection.status,
+      stateHash: observed?.stateBytes ? installerHash(observed.stateBytes) : null,
+      createdHarness: owner?.createdHarness ?? false,
+    };
+  };
+}
 
 /** Internal detached proof for the exact bootstrap transaction associated with a live lease. */
 export function readBootstrapLease(lock: SyncLock, proposal: ReturnType<typeof bootstrapProposal>) {

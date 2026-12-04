@@ -267,3 +267,29 @@ The architect and developer accepted IP-15 for checkpoint preparation on accepte
 The limited Codex CLI 0.172.0 Windows smoke demonstrated both advisory hooks and endpoint preservation. The accepted limitation on active project-layer Rules discovery and the deferred Native POSIX verification belong to IP-18. Safe production launcher binding and installed-project integration and ownership belong to IP-16. See [Native Codex hooks and rules](codex-hooks-rules.md).
 
 Independent checkpoint review, a developer-owned commit and push, successful exact-commit Ubuntu, Windows and macOS Node 24 CI, and explicit developer acceptance remain required. IP-16 remains unstarted.
+
+
+## 2026-12-04 — IP-16-A implementation pending review
+
+IP-16-A adds Manifest v1, the fixed package asset catalog, and the read-only installation planner on accepted IP-15 commit `c73c9de353d47fa0e36e76d761f558cbb4e0d33b`. Sixteen focused tests bring the expected integrated baseline to 947. Native candidates are deferred. Independent architect review is pending, and IP-16-B and IP-16-C remain unstarted. See [installer planning](installer.md).
+
+
+## 2026-12-04 — IP-16-B implementation pending review
+
+IP-16-A is accepted. IP-16-B adds create-only core publication under the genuine Sync lease and CLI init with read-only preview. Eleven focused tests bring the expected integrated baseline to 958. Independent architect review is pending. IP-16-C remains unstarted.
+
+
+## IP-16-C partial implementation pending independent review
+
+IP-16-A and IP-16-B are accepted. IP-16-C adds read-only installation Doctor and a blocked Native preview. Six focused tests bring the expected integrated baseline to 964. Native publication remains gated on a verified production launcher. IP-17 through IP-19 remain unstarted.
+
+
+## 2026-12-04 - IP-16 Core Installer checkpoint scope
+
+The approved Core Installer scope supersedes the earlier pending IP-16-C status for checkpoint preparation. The developer accepted A, B, the read-only C implementation and the Continuation investigation with outcome GATE BLOCKED. The last accepted parent is c73c9de353d47fa0e36e76d761f558cbb4e0d33b. The expected 964 tests consist of 931 from IP-15, 16 from A, 11 from B and six from C. Continuation added no code or tests.
+
+The submitted Windows Node 24 focused runs recorded A at 15 passes and one skip plus 60 passes and two skips in accepted suites, B at 26 passes and one skip plus 62 passes and two skips in accepted CLI/Sync suites, and C at 115 passes and three skips. All reported zero failures, cancellations and todos. The suites overlap. C skipped two case-collision tests and one POSIX FIFO test, and its file-symlink subcase was unavailable with EPERM. Independent Linux Node 22 checks passed the 27 combined A/B tests and reported one pass and five Doctor failures in C on that unsupported runtime. Independent supported Node 24 acceptance remains open. Live checkpoint preflight verified all 25 retained exact-working-byte hashes, including the documentation.
+
+IP-17 retains upgrades and migrations for supported contracts, preserving ownership and Knowledge. IP-18 now owns Native launcher binding, Native publication, guarded manifest extension, and installed-project Native verification as mandatory gates for the complete v0.1.0 release. IP-19 retains packaging and release. See [installer scope and release gates](installer.md).
+
+Independent checkpoint review, a developer-owned commit and push, successful exact-commit Ubuntu, Windows and macOS Node 24 CI, and explicit developer acceptance remain required. IP-17 through IP-19 remain unstarted.

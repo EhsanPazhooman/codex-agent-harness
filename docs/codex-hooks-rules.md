@@ -74,3 +74,23 @@ The original and final saved endpoint JSON files were byte-identical. All 14 fix
 IP-18 owns installed-project Rules discovery and Native POSIX execution. IP-16 owns safe production launcher binding, installed configuration integration and ownership. The reviewed relative launcher is limited to the disposable fixture-root context. Existing Trust, Sandbox and Approval controls apply to all pending work. The accepted evidence requires no IP-15-R01. Local integrated Node 24 regression and exact-commit CI remain separate verification gates.
 
 Independent checkpoint review, a developer-owned commit and push, successful exact-commit Ubuntu, Windows and macOS Node 24 CI, and explicit developer acceptance remain required. IP-16 remains unstarted.
+
+
+## IP-16-C Native publication gate
+
+The model-free probe confirmed the installed Windows Codex CLI 0.172.0 and rechecked the unchanged IP-15 rule bytes. All six forbidden prefixes matched, and three read-only controls were unmatched. These were explicit-file policy evaluations.
+
+The tagged runner selects a shell, places it in the session cwd and uses CMD /C in its Windows fallback. The tagged schema supports commandWindows as command text, while shell choice and options belong to the session runner. The fallback lacks /D, so CMD can run AutoRun before evaluating the command. The verified interface does not establish a portable hook-level way to pin the shell and reject startup overrides before code selection. Dispatcher validation would occur too late to cover those boundaries. A supported direct-execution contract with absolute argv and explicit environment handling, or a separately reviewed trusted host broker, is needed before production publication. [Tagged runner](https://raw.githubusercontent.com/openai/codex/rust-v0.172.0/codex-rs/hooks/src/engine/command_runner.rs) [Tagged schema](https://raw.githubusercontent.com/openai/codex/rust-v0.172.0/codex-rs/core/config.schema.json) [CMD startup options](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/cmd)
+
+The relative IP-15 launcher remains confined to its reviewed fixture context. The installed-project Native Smoke is blocked pending production binding. Active project-layer Rules discovery and actual POSIX execution remain IP-18 gates.
+
+
+## 2026-12-04 - IP-16 Core Installer checkpoint scope
+
+The developer accepted the Core Installer scope and transferred remaining Native implementation and verification to IP-18 as mandatory v0.1.0 release gates. IP-15 relative hook launchers remain fixture-only. The Native refusal gate remains in effect, and IP-16 supplies no production hook declaration, generated launcher, Native publication or manifest extension.
+
+On the investigated Windows x64 Codex CLI 0.172.0, the tagged contract and model-free probes did not establish production-safe initial binding. The controlled direct CMD fallback probe reached the inert trusted fixture dispatcher with valid absolute paths containing spaces. Missing bindings stopped, and a wrong root or event was rejected after trusted dispatch. Two invalid relative bindings selected inert fixture-local decoys before trusted validation. The tested route failed under the clarified developer-controlled startup assumptions. A presence-only startup observation did not establish the live Native session shell or authenticate startup behavior. The Continuation added only its prompt and external evidence.
+
+The earlier IP-15 developer-assisted smoke remains limited to its reviewed fixture. The explicit-file C policy evaluation used unchanged rule bytes with SHA-256 `1263f3b9494bf1fca4fd7a35b2914ffceb55388a02399a40f11f0baf016827d5` and returned six forbidden prefix matches and three unmatched read-only controls. It exercised no restricted command. Unmatched controls establish no permission. Active project-layer Rules discovery, persisted Trust inspection and actual POSIX execution remain unobserved, and the Core-only fixture endpoint comparison establishes preservation only.
+
+IP-18 must establish initial package-owned runtime and dispatcher selection before untrusted target code while preserving Sandbox, Approval, Trust and Core controls. It must deliver opt-in Native publication and guarded manifest extension, verify config coexistence or refuse unsupported cases, and complete developer-assisted installed Native Smoke, project-layer Rules discovery and actual supported POSIX verification. The complete v0.1.0 release in IP-19 remains gated on that work.
