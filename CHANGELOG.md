@@ -217,3 +217,19 @@ C adopts the authorized preview-and-fresh-revalidation CLI workflow and narrow d
 C's submitted Windows verification with Node 24.16.0 passed 41 of 41 focused CLI tests and five of five affected Core tests. The full suite recorded 877 passes and 33 capability skips across 910 tests, with zero failures. Independent Linux verification with Node 22.16.0 and `NODE_NO_WARNINGS=1` passed typecheck and build and all 41 CLI tests across separate runs. Full Node 24 verification remains part of checkpoint preparation.
 
 Final integrated IP-13 acceptance and release readiness await independent checkpoint review, a developer-owned commit and push, successful Ubuntu, Windows, and macOS CI on that exact commit, and explicit developer acceptance. IP-14 remains pending.
+
+## 2026-12-04 — IP-14 implementation handoff
+
+The architect and developer finally accepted IP-13 on main at `517758001cd3bd4dfc342c119f3b96cdada16137`. Its exact-commit Node 24.22.3 CI reported 910 tests per platform with zero failures. Ubuntu passed 910, Windows passed 884 with 26 capability skips, and macOS passed 901 with nine capability skips.
+
+IP-14 adds five native Codex Skill templates, shared project instructions and the authorized read-only Requirement fingerprint CLI adapter. Independent architect review, native discovery evidence, developer acceptance and final checkpoint verification remain pending. See [Codex Skills](docs/codex-skills.md).
+
+## 2026-12-04 — IP-14-R01
+
+Clarified the optional analyzer configuration (N-F01) and canonical managed Knowledge destinations (N-F02) in the shared instructions and Bootstrap Skill after the developer-assisted Windows smoke. Native discovery found all five Skills, and the developer supplied five invocation transcripts. Independent internal instruction-loading events were unavailable. The Bootstrap proposal remained unpublished, and the final endpoint comparison found no differences. Two added deterministic tests bring the expected integrated baseline to 922. The limited Bootstrap retest and independent review remain pending. See [Codex Skills](docs/codex-skills.md).
+
+## 2026-12-04 — IP-14 checkpoint preparation
+
+The architect and developer accepted IP-14, IP-14-R01, and the limited native Bootstrap retest and endpoint evidence for checkpoint preparation. This supersedes the earlier pending implementation and smoke entries. IP-14 adds five repository Skill templates, shared instructions, and a read-only Requirement fingerprint command. R01 closed N-F01 and N-F02 in the limited Bootstrap retest and added two deterministic tests for an expected integrated baseline of 922. See [Codex Skills](docs/codex-skills.md).
+
+Final integrated acceptance awaits independent checkpoint review, a developer-owned commit and push, successful exact-commit Ubuntu, Windows, and macOS CI, and explicit developer acceptance. IP-15 remains unstarted.

@@ -233,3 +233,25 @@ C adopts the authorized preview-and-fresh-revalidation CLI workflow and narrow d
 C's submitted Windows verification with Node 24.16.0 passed 41 of 41 focused CLI tests and five of five affected Core tests. The full suite recorded 877 passes and 33 capability skips across 910 tests, with zero failures. Independent Linux verification with Node 22.16.0 and `NODE_NO_WARNINGS=1` passed typecheck and build and all 41 CLI tests across separate runs. Full Node 24 verification remains part of checkpoint preparation.
 
 Final integrated IP-13 acceptance and release readiness await independent checkpoint review, a developer-owned commit and push, successful Ubuntu, Windows, and macOS CI on that exact commit, and explicit developer acceptance. IP-14 remains pending.
+
+## 2026-12-04 — IP-13 final acceptance and IP-14 implementation
+
+The architect and developer finally accepted IP-13 at `517758001cd3bd4dfc342c119f3b96cdada16137` on main. The accepted Node 24.22.3 CI counted 910 tests on each platform with zero failures. Ubuntu passed 910, Windows passed 884 with 26 capability skips, and macOS passed 901 with nine capability skips. This supersedes earlier pending IP-13 notes.
+
+IP-14 implements the five Skill templates, shared project instructions and the explicitly authorized read-only Requirement fingerprint adapter. The original architecture v3.0 document was unavailable in the workspace. The supplied IP-14 specification and accepted CLI and Core contracts guided implementation. Ten new tests bring the expected checkpoint count to 920. Native smoke was not run. See the [native acceptance matrix and host evidence](codex-skills.md).
+
+IP-14 is pending independent architect review, native discovery evidence, developer acceptance, and the final checkpoint with full regression and exact-commit three-platform CI. IP-15 remains unstarted.
+
+## 2026-12-04 — IP-14-R01 instruction correction
+
+IP-14 implementation was accepted before the developer-assisted Windows smoke on Codex CLI 0.172.0. Native discovery identified all five fixture Skills, and the developer supplied five explicit invocation transcripts. Independent internal instruction-loading events were unavailable. Bootstrap stopped before approval or publication. The final endpoint inventories matched nine fixture files, eight fixture directories and 17 recorded repository paths.
+
+R01 corrects N-F01, the attempted use of root `harness.yaml` as an analyzer config, and N-F02, two inadmissible JSON filenames in the unvalidated Bootstrap proposal. Changes are limited to the shared instructions, Bootstrap Skill, two deterministic regression tests and status documentation. The accepted production code and the other four Skills remain unchanged. The expected integrated baseline is 922 tests. The developer-assisted Bootstrap retest, independent review and developer acceptance remain pending before checkpoint verification. See [Codex Skills](codex-skills.md).
+
+## 2026-12-04 — IP-14 and R01 accepted for checkpoint preparation
+
+The architect and developer accepted IP-14 implementation, IP-14-R01, the limited developer-assisted Bootstrap retest, and endpoint preservation evidence. This supersedes earlier pending implementation, discovery, and retest entries. The unstaged IP-14 layer is based on accepted IP-13 main commit `517758001cd3bd4dfc342c119f3b96cdada16137`. Its accepted CI run `127907899604` used Node 24.22.3 and counted 910 tests per platform. Ubuntu passed 910, Windows passed 884 with 26 capability skips, and macOS passed 901 with nine capability skips. All three had zero failures.
+
+IP-14 adds ten tests and R01 adds two for an expected integrated baseline of 922. The original smoke and R01 retest have distinct discovery, explicit invocation, behavior, and preservation evidence. The R01 retest closed N-F01 and N-F02 within its no-preview scope. See [Codex Skills](codex-skills.md).
+
+The final integrated gate includes local Node 24 regression, independent checkpoint review, a developer-owned commit and push, exact-commit Ubuntu, Windows, and macOS CI, and explicit developer acceptance. IP-15 remains unstarted.

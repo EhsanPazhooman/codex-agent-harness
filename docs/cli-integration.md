@@ -81,3 +81,14 @@ Preparation and candidate preview are transient. Incremental previews acquire an
 Recovery first inspects only the selected mode. Execute one action from the fresh inspection using its reviewed CLI fingerprint, a reason and explicit confirmation of quiescence. Finish also needs the recorded project context. A blocked inspection requires offline review. Core owns all recovery mutations. On an uncertain apply or recovery result, inspect recorded state before retrying.
 
 An interrupt during stdin or before Core execution stops the CLI at a cooperative boundary and releases an acquired incremental preview lease when Core can safely release it. Once Core apply, recovery, or index publication is underway, that operation runs to its own safe outcome. Uncatchable process death can leave a blocking lock or incomplete state.
+
+## Requirement fingerprint
+
+```text
+codexagentharness requirement fingerprint [--json]
+codexagentharness --json requirement fingerprint
+```
+
+Provide one complete Requirement JSON object on noninteractive stdin, for example by redirecting a local UTF-8 JSON file into the command. The only optional argument is one `--json`, before `requirement` or after `fingerprint`. Extra arguments are refused before reading stdin. The helper uses the same strict stdin reader and its 32 MiB, 67 level and 250,000 visit limits. Core enforces the Requirement contract and existing canonical YAML persistence limits.
+
+JSON success has `data: { "fingerprint": "sha256:..." }` and empty warnings and errors. Human success prints only the digest. A refusal uses the standard exit status and sanitized diagnostics. The helper reads no target project files, performs no writes and needs no project context. Compute the digest separately for each complete predecessor and proposed requirement. Use those values in a developer-approved lifecycle decision for Core to validate at whole-proposal preview. The digest covers the complete record, including status and evidence. Transition validation and transaction approval are separate steps. Apply uses the preview receipt's CLI `approvalFingerprint`.

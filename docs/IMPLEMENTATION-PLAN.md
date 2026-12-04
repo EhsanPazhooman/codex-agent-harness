@@ -217,3 +217,21 @@ C adopts the authorized preview-and-fresh-revalidation CLI workflow and narrow d
 C's submitted Windows verification with Node 24.16.0 passed 41 of 41 focused CLI tests and five of five affected Core tests. The full suite recorded 877 passes and 33 capability skips across 910 tests, with zero failures. Independent Linux verification with Node 22.16.0 and `NODE_NO_WARNINGS=1` passed typecheck and build and all 41 CLI tests across separate runs. Full Node 24 verification remains part of checkpoint preparation.
 
 Final integrated IP-13 acceptance and release readiness await independent checkpoint review, a developer-owned commit and push, successful Ubuntu, Windows, and macOS CI on that exact commit, and explicit developer acceptance. IP-14 remains pending.
+
+## 2026-12-04 — IP-14 implementation
+
+IP-13 received final architect and developer acceptance on main at `517758001cd3bd4dfc342c119f3b96cdada16137` with 910 tests on each exact-commit Node 24.22.3 CI platform. IP-14 implements the five Skill templates, shared instructions and authorized read-only Requirement fingerprint CLI adapter. The IP-13 preview and fresh revalidation sequence governs managed changes.
+
+The IP-14 acceptance gates are independent architect review, observed native discovery and explicit activation, full regression and exact-commit three-platform Node 24 CI at the developer-controlled checkpoint, and explicit developer acceptance. See [Codex Skills](codex-skills.md) for the manual matrix and host observations. IP-15 remains unstarted.
+
+## 2026-12-04 — IP-14-R01 follow-up
+
+The Windows native smoke on Codex CLI 0.172.0 discovered all five fixture Skills. The developer supplied five invocation transcripts, and independent internal instruction-loading events were unavailable. The final fixture and recorded repository inventories matched their original endpoints.
+
+R01 addresses N-F01 and N-F02 by clarifying Bootstrap analyzer configuration and Knowledge destination paths. The correction leaves the accepted CLI and Core intact and adds two deterministic tests for an expected integrated baseline of 922. Independent review, a pending developer-assisted Bootstrap retest and developer acceptance precede checkpoint verification and exact-commit CI. See [Codex Skills](codex-skills.md).
+
+## 2026-12-04 — IP-14 checkpoint preparation, including R01
+
+The architect and developer accepted the IP-14 implementation, R01 instruction corrections, limited native Bootstrap retest, and endpoint preservation evidence. This supersedes the earlier pending implementation and retest entries and authorizes checkpoint preparation on accepted IP-13 commit `517758001cd3bd4dfc342c119f3b96cdada16137`. The expected test progression is 910 for IP-13, 920 with IP-14, and 922 with R01. The limited Bootstrap retest closed N-F01 and N-F02. See [Codex Skills](codex-skills.md).
+
+Final integrated acceptance requires local Node 24 regression, independent review, a developer-owned commit and push, successful three-platform CI on that exact commit, and explicit developer acceptance. IP-15 remains unstarted. Installation, upgrades, broad native E2E, and release remain later packages.

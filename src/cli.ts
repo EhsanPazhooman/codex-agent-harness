@@ -13,6 +13,7 @@ const help = `Usage: codexagentharness [--help | --version] [--json]
        codexagentharness coverage [--root DIRECTORY] [--project-id ID] [--branch BRANCH] [--json]
        codexagentharness (context | impact) TARGET [--root DIRECTORY] [--project-id ID] [--branch BRANCH] [--config-path PATH] [--json]
        codexagentharness index [--root DIRECTORY] [--json]
+       codexagentharness requirement fingerprint [--json]
        codexagentharness (bootstrap | sync) prepare --project-id ID [--branch BRANCH] [--config-path PATH] [--root DIRECTORY] [--json]
        codexagentharness (bootstrap | sync) apply (--preview | --fingerprint SHA256 --reason REASON) --project-id ID [--branch BRANCH] [--config-path PATH] [--root DIRECTORY] [--json]
        codexagentharness sync recover --mode bootstrap|incremental [--action rollback|finish|cleanup --fingerprint SHA256 --reason REASON --confirm-quiescent] [--root DIRECTORY] [--json]
@@ -24,6 +25,7 @@ Example (POSIX): codexagentharness bootstrap apply --preview --project-id exampl
 Commands:
   status          Inspect recorded sync metadata
   doctor          Check the runtime, schemas, and project configuration
+  requirement fingerprint  Read one Requirement JSON record from noninteractive stdin
 
 Options:
   -h, --help      Show help
@@ -32,7 +34,7 @@ Options:
   --json          Emit one JSON result
 `;
 
-type Data = { text: string } | StatusData | DoctorData | ReadData;
+type Data = { text: string } | { fingerprint: string } | StatusData | DoctorData | ReadData;
 
 async function dispatch(command: ReturnType<typeof parseArguments>['command']): Promise<CliResult<Data>> {
   if (!command) return failure('INVALID_ARGUMENTS');
@@ -57,6 +59,7 @@ async function dispatch(command: ReturnType<typeof parseArguments>['command']): 
 
 function humanText(data: Data): string {
   if ('text' in data) return data.text;
+  if ('fingerprint' in data) return data.fingerprint;
   if ('not_checked' in data) return 'Doctor checks passed for Node.js, shipped schemas, project root, sync metadata, and configuration.';
   if (!('state' in data)) {
     const { describeRead }: typeof import('./cli/read-project') = require('./cli/read-project');
@@ -70,6 +73,15 @@ function humanText(data: Data): string {
 
 async function main(args: string[]): Promise<void> {
   const first = args[0] === '--json' ? args[1] : args[0];
+  if (first === 'requirement') {
+    const { runRequirementFingerprint }: typeof import('./cli/requirement-fingerprint') = require('./cli/requirement-fingerprint');
+    const result = await runRequirementFingerprint(args);
+    const { stdout, stderr } = render(result, args.includes('--json'), humanText);
+    if (stdout) process.stdout.write(stdout);
+    if (stderr) process.stderr.write(stderr);
+    process.exitCode = result.ok ? 0 : 1;
+    return;
+  }
   if (first === 'bootstrap' || first === 'sync' || first === 'index') {
     const json = args.includes('--json');
     let output;

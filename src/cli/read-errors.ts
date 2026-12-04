@@ -40,7 +40,14 @@ const messages: Record<string,string> = {
 for (const code of ['KNOWLEDGE_LIMIT','GRAPH_LIMIT','ANALYZER_LIMIT','ANALYSIS_LIMIT','DATABASE_LIMIT','CONTEXT_LIMIT',
   'SYNC_LIMIT','BOOTSTRAP_LIMIT','DIRECTORY_LIMIT','EVIDENCE_LIMIT']) messages[code] = 'The operation exceeds its resource limit.';
 
-export function readFailure(error: unknown): CliResult<never> {
+const requirementMessages: Readonly<Record<string, string>> = {
+  PROPOSAL_TTY: 'Redirect or pipe a Requirement JSON record into stdin.',
+  INTERRUPTED: 'Interrupted before computing the requirement fingerprint.',
+  INVALID_CONTRACT: 'The input does not satisfy the Requirement contract.',
+  YAML_LIMIT: 'The Requirement exceeds the YAML limits.',
+};
+
+export function readFailure(error: unknown, command?: 'requirement'): CliResult<never> {
   if (error instanceof GateError) return {ok:false, data:null, warnings:[], errors:[error.toDiagnostic()]};
   let code = error instanceof InfrastructureError ? error.code : undefined;
   if (!code && error instanceof Error && 'code' in error) {
@@ -48,5 +55,7 @@ export function readFailure(error: unknown): CliResult<never> {
     if (error.code === 'ERR_ENCODING_INVALID_ENCODED_DATA') code = 'INVALID_UTF8';
   }
   if (!code || !Object.hasOwn(messages, code)) return failedException(error);
-  return {ok:false, data:null, warnings:[], errors:[{code,message:messages[code]}]};
+  const message = command === 'requirement' && Object.hasOwn(requirementMessages, code)
+    ? requirementMessages[code] : messages[code];
+  return {ok:false, data:null, warnings:[], errors:[{code,message}]};
 }
