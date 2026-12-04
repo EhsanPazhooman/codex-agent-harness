@@ -235,3 +235,13 @@ R01 addresses N-F01 and N-F02 by clarifying Bootstrap analyzer configuration and
 The architect and developer accepted the IP-14 implementation, R01 instruction corrections, limited native Bootstrap retest, and endpoint preservation evidence. This supersedes the earlier pending implementation and retest entries and authorizes checkpoint preparation on accepted IP-13 commit `517758001cd3bd4dfc342c119f3b96cdada16137`. The expected test progression is 910 for IP-13, 920 with IP-14, and 922 with R01. The limited Bootstrap retest closed N-F01 and N-F02. See [Codex Skills](codex-skills.md).
 
 Final integrated acceptance requires local Node 24 regression, independent review, a developer-owned commit and push, successful three-platform CI on that exact commit, and explicit developer acceptance. IP-15 remains unstarted. Installation, upgrades, broad native E2E, and release remain later packages.
+
+## 2026-12-04 — IP-15 implementation pending review
+
+The proposed IP-15 templates target the verified Codex 0.172.0 host contract. Nine focused checks bring the expected integrated baseline to 931. Independent review and developer-assisted Native Smoke remain pending. Safe production launcher binding and activation belong to IP-16. See [Native Codex hooks and rules](codex-hooks-rules.md).
+
+## 2026-12-04 — IP-15 accepted for checkpoint preparation
+
+IP-15 has passed architect and developer review for the limited implementation and Windows Native Smoke scope. This supersedes earlier pending implementation and smoke statuses. The expected integrated baseline is 931 tests. Local integrated Node 24 regression and exact-commit CI are separate gates. Active project-layer Rules discovery remains unobserved. IP-18 owns that verification and Native POSIX execution. IP-16 owns production launcher binding, installed-project configuration integration and ownership. IP-17 through IP-19 remain future work. See [Native Codex hooks and rules](codex-hooks-rules.md).
+
+Independent checkpoint review, a developer-owned commit and push, successful exact-commit Ubuntu, Windows and macOS Node 24 CI, and explicit developer acceptance remain required. IP-16 remains unstarted.

@@ -80,7 +80,7 @@ async function skillText(name) {
 }
 
 test('template tree has exactly five inert, UTF-8 repository Skill templates', async () => {
-  assert.deepEqual((await fs.readdir(templates)).sort(), ['.agents', '.gitkeep', 'AGENTS.md']);
+  assert.deepEqual((await fs.readdir(templates)).sort(), ['.agents', '.codex', '.gitkeep', 'AGENTS.md']);
   assert.deepEqual(await fs.readdir(path.join(templates, '.agents')), ['skills']);
   const skills = path.join(templates, '.agents/skills');
   const folders = await fs.readdir(skills, { withFileTypes: true });

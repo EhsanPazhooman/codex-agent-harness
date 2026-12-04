@@ -255,3 +255,15 @@ The architect and developer accepted IP-14 implementation, IP-14-R01, the limite
 IP-14 adds ten tests and R01 adds two for an expected integrated baseline of 922. The original smoke and R01 retest have distinct discovery, explicit invocation, behavior, and preservation evidence. The R01 retest closed N-F01 and N-F02 within its no-preview scope. See [Codex Skills](codex-skills.md).
 
 The final integrated gate includes local Node 24 regression, independent checkpoint review, a developer-owned commit and push, exact-commit Ubuntu, Windows, and macOS CI, and explicit developer acceptance. IP-15 remains unstarted.
+
+## 2026-12-04 — IP-15 implementation pending review
+
+IP-15 templates and focused checks are ready for independent review. The Codex 0.172.0 parser results cover the six native rule prefixes. The twelve IP-14 checks and nine new IP-15 checks passed locally. The expected integrated baseline is 931. Native discovery, activation and smoke acceptance remain pending. See [Native Codex hooks and rules](codex-hooks-rules.md).
+
+## 2026-12-04 — IP-15 accepted for checkpoint preparation
+
+The architect and developer accepted IP-15 for checkpoint preparation on accepted parent fd408d2bf3e02bef41712a132eef754bc78e0e82. This supersedes earlier pending implementation and Native Smoke entries. IP-14 exact-commit CI run 127994246286 on Node 24.22.3 counted 922 tests per platform. Ubuntu passed 922, Windows passed 896 with 26 capability skips, and macOS passed 913 with nine capability skips. All three had zero failures. The authorized existing assertion adaptation preserves the 922-test baseline. The nine new IP-15 tests bring the expected total to 931.
+
+The limited Codex CLI 0.172.0 Windows smoke demonstrated both advisory hooks and endpoint preservation. The accepted limitation on active project-layer Rules discovery and the deferred Native POSIX verification belong to IP-18. Safe production launcher binding and installed-project integration and ownership belong to IP-16. See [Native Codex hooks and rules](codex-hooks-rules.md).
+
+Independent checkpoint review, a developer-owned commit and push, successful exact-commit Ubuntu, Windows and macOS Node 24 CI, and explicit developer acceptance remain required. IP-16 remains unstarted.

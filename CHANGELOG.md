@@ -233,3 +233,13 @@ Clarified the optional analyzer configuration (N-F01) and canonical managed Know
 The architect and developer accepted IP-14, IP-14-R01, and the limited native Bootstrap retest and endpoint evidence for checkpoint preparation. This supersedes the earlier pending implementation and smoke entries. IP-14 adds five repository Skill templates, shared instructions, and a read-only Requirement fingerprint command. R01 closed N-F01 and N-F02 in the limited Bootstrap retest and added two deterministic tests for an expected integrated baseline of 922. See [Codex Skills](docs/codex-skills.md).
 
 Final integrated acceptance awaits independent checkpoint review, a developer-owned commit and push, successful exact-commit Ubuntu, Windows, and macOS CI, and explicit developer acceptance. IP-15 remains unstarted.
+
+## 2026-12-04 — IP-15 implementation pending review
+
+Added two advisory Codex hook templates and restrictive native Git rules. The developer-authorized IP-14 assertion now recognizes the added template directory. Nine new focused tests bring the expected integrated baseline to 931. Independent review and Native Smoke remain pending. See [Native Codex hooks and rules](docs/codex-hooks-rules.md).
+
+## 2026-12-04 — IP-15 accepted for checkpoint preparation
+
+The architect and developer accepted the reviewed IP-15 hooks and Rules templates, the single authorized IP-14 exact-list adaptation, and the limited Windows Native Smoke with endpoint preservation. This supersedes the earlier implementation-pending-review note. Nine new top-level regression tests bring the expected integrated baseline to 931. Active project-layer Rules discovery remains unobserved and is deferred to IP-18. See [Native Codex hooks and rules](docs/codex-hooks-rules.md).
+
+Independent checkpoint review, a developer-owned commit and push, successful exact-commit Ubuntu, Windows and macOS Node 24 CI, and explicit developer acceptance remain required. IP-16 remains unstarted.
