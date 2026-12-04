@@ -1,0 +1,83 @@
+# CLI foundation
+
+`codexagentharness` is the package executable backed by `dist/cli.js`. Run it with no arguments to see help. Use `-h` or `--help` for help and `-v` or `--version` for the package version. Help and version work outside a project and require no project or schema initialization.
+
+```text
+codexagentharness [--json]
+codexagentharness (-h | --help) [--json]
+codexagentharness (-v | --version) [--json]
+codexagentharness status [--root DIRECTORY] [--json]
+codexagentharness doctor [--root DIRECTORY] [--json]
+```
+
+Use at most one `--json`, before or after a command or help/version flag. For project commands it may also appear before the consecutive `--root DIRECTORY` pair. A relative directory is resolved from the current directory. For a directory name that starts with a hyphen, use a relative path such as `./-project`. The inclusive limits are four argument tokens, 4,096 UTF-16 code units and 4,096 UTF-8 bytes per token, and 4,114 UTF-8 bytes summed over all tokens. Empty tokens, NUL and malformed Unicode are rejected. An exact `--json` token selects JSON output even when validation fails.
+
+JSON writes one newline-terminated object to stdout and leaves stderr empty. The object has four fields, `ok`, `data`, `warnings` and `errors`. Success exits 0 and has an empty `errors` array. Failure exits 1 with null `data` and at least one error. Human output uses stdout for a successful result and stderr for diagnostics. Diagnostics expose stable codes and safe messages.
+
+## Status
+
+Without `--root`, Core searches upward to the nearest `harness.yaml` boundary. An explicit root selects that directory alone. Status uses the Core sync inspector and reports a clear, readable result with the validated historical record or null. A null record only describes the absence of recorded sync state. A recorded `synced` status describes transaction history and does not establish current source freshness. Lock and recovery blockers return errors with the inspector's codes. Status reads sync metadata and leaves project configuration contents, Knowledge and sources alone.
+
+## Initial doctor
+
+Doctor checks the installed Node.js runtime against the release's Node 24 engine range and initializes the shipped schema registry. It resolves the project root, checks the sync read gate, loads and validates `harness.yaml` through Core, and checks the read gate again before returning success. An explicit root permits status without a configuration file, while doctor requires that file.
+
+The two gate checks and configuration read are a local observation. They provide no atomic multi-file read lease. A concurrent writer can change the project between observations or after doctor returns. Success reports only the five checks performed. Warnings cover deferred checks, source freshness and absent recorded sync state when applicable. Doctor defers Codex compatibility, installed manifest and ownership, the installed semantic contract, and analyzer readiness. Both commands are read-only and use no network, model, source scan, or target executable.
+
+## Read-only model and source commands
+
+```text
+codexagentharness validate [--root DIRECTORY] [--json]
+codexagentharness graph validate [--root DIRECTORY] [--json]
+codexagentharness coverage [--root DIRECTORY] [--project-id ID] [--branch BRANCH] [--json]
+codexagentharness context TARGET [--root DIRECTORY] [--project-id ID] [--branch BRANCH] [--config-path PATH] [--json]
+codexagentharness impact TARGET [--root DIRECTORY] [--project-id ID] [--branch BRANCH] [--config-path PATH] [--json]
+```
+
+Select a query target by exact canonical identity, `--path PATH`, `--symbol NAME [--in-file PATH]`, or `--keyword TEXT`. Put options after the target and keep each flag with its value. A single `--json` may appear at any boundary outside those pairs and the two-word command. B accepts up to 16 tokens, 4096 UTF-16 units and UTF-8 bytes per token, and 24832 total UTF-8 bytes. The compact response including its final newline has a 4 MiB limit. Oversized responses fail as a whole.
+
+Both validation commands verify current configuration and the complete persisted inventory, snapshot, coverage, Knowledge, graph references, graph origins and database model integrity. Counts describe the stored model. Source freshness requires a separate observation. Core may report a single recovery diagnostic for several stored integrity failures.
+
+Coverage scans the current configured scope. Its six metrics retain their observed denominators, including unknown denominators. Comparison uses the accepted snapshot and a separate Core observation with absence checks. An absent baseline requires an explicit project ID. Otherwise the snapshot supplies the default logical project ID. An omitted branch is unknown. Explicit IDs and branches are caller declarations. Incompatible contexts or scopes require rereview.
+
+Context and impact use fresh analyzer observations with the stored Knowledge and semantic graph. Pass a project-relative tsconfig.json or jsconfig.json explicitly to request analyzer configuration. Query limits follow harness.yaml up to depth 64 and 1000 nodes. Query results preserve lifecycle, evidence status, resolution, limitations and the independent completeness fields supplied by Core. Impact candidates require review.
+
+Each command checks the sync gate around its observations. The guarded collector retains root and managed identities, bounds raw images at 24 MiB and applies the Knowledge limits. It verifies the observed files and configuration before returning. Sequential reads and source scans have no atomic multi-file lease. A concurrent change restored between checks may escape observation. Source traversal and analyzer budgets follow the existing Core implementations.
+
+## Transaction commands
+
+```text
+index [--root DIRECTORY] [--json]
+bootstrap prepare --project-id ID [--branch BRANCH] [--config-path PATH] [--root DIRECTORY] [--json]
+bootstrap apply --preview --project-id ID [--branch BRANCH] [--config-path PATH] [--root DIRECTORY] [--json]
+bootstrap apply --fingerprint SHA256 --reason REASON --project-id ID [--branch BRANCH] [--config-path PATH] [--root DIRECTORY] [--json]
+sync prepare --project-id ID [--branch BRANCH] [--config-path PATH] [--root DIRECTORY] [--json]
+sync apply --preview --status pending|synced --project-id ID [--branch BRANCH] [--config-path PATH] [--root DIRECTORY] [--json]
+sync apply --fingerprint SHA256 --reason REASON --status pending|synced --project-id ID [--branch BRANCH] [--config-path PATH] [--root DIRECTORY] [--json]
+sync recover --mode bootstrap|incremental [--root DIRECTORY] [--json]
+sync recover --mode bootstrap|incremental --action rollback|finish|cleanup --fingerprint SHA256 --reason REASON --confirm-quiescent [--root DIRECTORY] [--json]
+```
+
+Recovery finish also requires `--project-id ID` and accepts `--branch BRANCH`. Without a branch, the declared branch is null. Put options after the command or subcommand. One `--json` may appear at an argument boundary outside value pairs and the command/subcommand boundary. Limits are 32 tokens, 4096 UTF-8 bytes per token, 48 KiB total, and 4096 UTF-8 bytes per nonblank approval reason. Digests are `sha256:` followed by 64 lowercase hexadecimal digits.
+
+Apply takes one proposal JSON value on noninteractive stdin. Bootstrap expects `records`, `semanticGraph`, `reviews` and `requirementApprovals`. Sync expects `records`, `semanticGraph`, `reviews`, `recordRemovals`, `requirementChanges`, and optionally `rereviewReason`. Record entries contain `path` and `record`. Graph documents contain `schema_version: 1` and `edges`. Empty review and approval arrays are explicit decisions. See the executable fixtures in [the C tests](../tests/ip13-c.test.cjs) for full DTOs with real field names.
+
+```sh
+codexagentharness bootstrap prepare --project-id example --branch main --json
+codexagentharness bootstrap apply --preview --project-id example --branch main --json < proposal.json
+codexagentharness bootstrap apply --fingerprint "$reviewed_digest" --reason "$developer_reason" --project-id example --branch main --json < proposal.json
+codexagentharness sync prepare --project-id example --branch main --json
+codexagentharness sync apply --preview --status pending --project-id example --branch main --json < update.json
+codexagentharness sync recover --mode incremental --json
+codexagentharness index --json
+```
+
+On Windows PowerShell, use byte-preserving redirection via `cmd /d /c 'codexagentharness bootstrap apply --preview --project-id example --branch main --json < proposal.json'`. Replay the exact bytes for execution. Text pipelines can change encoding or line endings.
+
+The stdin limit is 32 MiB of raw UTF-8 including escapes and whitespace. The Lexical admission checks duplicate keys, 67 levels and 250,000 value and key visits. Core still applies its 24 MiB logical proposal bound and nested persistence limits. The compact C response including its final newline has a 17 MiB ceiling. A candidate preview must fit that ceiling before execution can proceed.
+
+Preparation and candidate preview are transient. Incremental previews acquire and then cancel their genuine Core lease. Review happens with no held lease. The receipt includes `schema_version`, `mode`, `requestedStatus`, `approvalRequired`, `baselineAccepted`, `synced`, `lockHeld`, `proposalSha256`, `coreFingerprint`, `approvalFingerprint` and the complete detached `candidate`. The Core fingerprint binds exact candidate facts. The CLI fingerprint separately binds those facts to the root and its exact identity, declared context, config selection, requested status and raw proposal bytes. Execution rebuilds the genuine candidate and compares the reviewed digest before authorization. The digest confirms matching observations, while the caller remains responsible for obtaining actual developer approval. Unknown or changed observations require review again.
+
+Recovery first inspects only the selected mode. Execute one action from the fresh inspection using its reviewed CLI fingerprint, a reason and explicit confirmation of quiescence. Finish also needs the recorded project context. A blocked inspection requires offline review. Core owns all recovery mutations. On an uncertain apply or recovery result, inspect recorded state before retrying.
+
+An interrupt during stdin or before Core execution stops the CLI at a cooperative boundary and releases an acquired incremental preview lease when Core can safely release it. Once Core apply, recovery, or index publication is underway, that operation runs to its own safe outcome. Uncatchable process death can leave a blocking lock or incomplete state.

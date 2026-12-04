@@ -5,9 +5,6 @@ export interface Diagnostic {
 }
 
 /** The common envelope for machine-readable CLI responses. */
-export interface CliResult<T> {
-  ok: boolean;
-  data: T;
-  warnings: Diagnostic[];
-  errors: Diagnostic[];
-}
+export type CliResult<T> =
+  | { ok: true; data: T; warnings: Diagnostic[]; errors: [] }
+  | { ok: false; data: null; warnings: Diagnostic[]; errors: [Diagnostic, ...Diagnostic[]] };

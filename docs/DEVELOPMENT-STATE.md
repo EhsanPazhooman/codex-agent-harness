@@ -212,3 +212,24 @@ The architect and developer accepted the implementations of IP-12-A, IP-12-B/R01
 The submitted C/R01 focused verification on Windows with Node 24.16.0 recorded 97 passes and one skip across 98 incremental tests and 24 passes and four skips across 28 IP-04 controls. Independent Linux focused verification on Node 22.16.0 passed all 12 new regressions across separate runs and recorded 26 passes and two skips in IP-04 controls. Typecheck and build passed in that independent run.
 
 The integrated checkpoint expects 874 tests. Final IP-12 acceptance awaits checkpoint verification review, the developer-owned commit and push, successful exact-commit Ubuntu, Windows, and macOS CI, and explicit developer acceptance. IP-13 remains pending. The existing cooperative filesystem, same-device hardlink, and recovery limitations still apply.
+
+
+## IP-12 final acceptance and IP-13-A implementation
+
+IP-12 received final architect and developer acceptance on main at `1758a66c5de0677fdc0b870f260bd6c0e535b26e`. GitHub Actions run `127635625914` on Node 24.22.3 recorded Ubuntu 874 passed, Windows 848 passed and 26 skipped, and macOS 865 passed and 9 skipped, with zero failures.
+
+IP-13-A implements CLI argument dispatch, the four-field response envelope, read-only status and initial doctor. IP-13-A is pending independent review. IP-13-B and IP-13-C remain unstarted. See [CLI integration](cli-integration.md).
+
+IP-13-A received final architect and developer implementation acceptance over the IP-12 checkpoint `1758a66c5de0677fdc0b870f260bd6c0e535b26e`. Its 12 tests bring the accepted regression count to 886. IP-13-B adds read-only stored-model validation, graph validation, current coverage, context and impact. B is pending independent review.
+
+IP-13-A and IP-13-B received final architect and developer implementation acceptance above the accepted IP-12 commit. The accepted regression baseline has 898 tests. IP-13-C adds the developer-authorized preview and fresh revalidation workflow, explicit recovery, and a fixed-path derived index. C and integrated IP-13 are pending independent review.
+
+## 2026-12-04 — IP-13 implementation acceptance and checkpoint preparation
+
+The architect and developer accepted IP-13-A, IP-13-B, and IP-13-C without further corrections. This entry supersedes the earlier pending implementation-review notes. The integrated checkpoint is based on accepted IP-12 commit `1758a66c5de0677fdc0b870f260bd6c0e535b26e` and expects 910 tests (874 IP-12 plus 12 each from A, B, and C).
+
+C adopts the authorized preview-and-fresh-revalidation CLI workflow and narrow derived-index writer. The lease ends before the review interval between independent invocations. Read-gate checks are sequential observations. The cooperative local filesystem assumptions and documented transaction, recovery, and cache limits continue to apply.
+
+C's submitted Windows verification with Node 24.16.0 passed 41 of 41 focused CLI tests and five of five affected Core tests. The full suite recorded 877 passes and 33 capability skips across 910 tests, with zero failures. Independent Linux verification with Node 22.16.0 and `NODE_NO_WARNINGS=1` passed typecheck and build and all 41 CLI tests across separate runs. Full Node 24 verification remains part of checkpoint preparation.
+
+Final integrated IP-13 acceptance and release readiness await independent checkpoint review, a developer-owned commit and push, successful Ubuntu, Windows, and macOS CI on that exact commit, and explicit developer acceptance. IP-14 remains pending.

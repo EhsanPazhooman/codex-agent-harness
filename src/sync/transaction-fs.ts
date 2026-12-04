@@ -8,12 +8,14 @@ import { parseYaml } from '../infrastructure/yaml';
 import { guardPrototypes, limit } from './intake';
 import { localIdentity, missing, sameIdentity, sameStamp, uncertain } from './observation';
 import { BOOTSTRAP_DIRECTORIES, HARNESS, LOCK, PLAN, STATE, STAGING, parentOf, recordLeaf } from './paths';
+import type { SyncLock } from './index';
 
 export const RECOVERY_LOCK = HARNESS + '/sync-state.recovery.lock.yaml';
 export const NEXT = STAGING + '/state-next.yaml';
 export const NEW = STAGING + '/new';
 export const OLD = STAGING + '/old';
 export const INDEX = HARNESS + '/index.yaml';
+const INDEX_TEMP = HARNESS + '/index-next.yaml';
 export const WITNESS = STAGING + '/witness';
 export const PROBE = NEW + '/probe.bin';
 export const PROBE_LINK = WITNESS + '/probe.bin';
@@ -179,6 +181,10 @@ export class TransactionFiles {
     } else if (!fixedFiles.has(name) && !this.#slot(name)) {
       recordLeaf(name);
     }
+    return this.#discover(name, kind);
+  }
+
+  async #discover(name: string, kind: Kind): Promise<Stamp> {
     const parent = parentOf(name);
     const names = this.#names.get(parent) ?? uncertain();
     const leaf = name.slice(parent ? parent.length + 1 : 0);
@@ -280,6 +286,10 @@ export class TransactionFiles {
   async create(name: string, bytes: Buffer, kind: Kind = 'file'): Promise<void> {
     if (![PLAN, NEXT, RECOVERY_LOCK].includes(name) && !slotName(name) &&
         !(this.incremental && (name === PROBE || originalSlot(name)))) return uncertain();
+    return this.#create(name,bytes,kind);
+  }
+
+  async #create(name: string, bytes: Buffer, kind: Kind): Promise<void> {
     if (bytes.length > MAX_FILE_BYTES) return limit('Transaction file bytes.');
     if (this.fact(name) || !this.fact(parentOf(name))) return uncertain();
     await this.guard(name);
@@ -300,6 +310,78 @@ export class TransactionFiles {
     } finally { await handle.close(); }
     if (!(await this.read(name)).equals(bytes)) return uncertain();
     await this.flushDirectory(parentOf(name));
+  }
+
+  async derivedIndexTempAbsent(): Promise<boolean> {
+    return !(await this.#discover(INDEX_TEMP,'file'));
+  }
+
+  async publishDerivedIndex(lock: SyncLock, bytes: Buffer, verifyInputs: () => Promise<void>): Promise<void> {
+    const {readIncrementalLease}: typeof import('./index') = require('./index');
+    const {checkLock}: typeof import('./journal') = require('./journal');
+    const lease = readIncrementalLease(lock);
+    if (!sameIdentity(this.fact('') ?? uncertain(),lease.rootStat) ||
+        !sameIdentity(this.fact(HARNESS) ?? uncertain(),lease.harnessStat)) return uncertain();
+    await checkLock(this,lease);
+    if (!this.has(INDEX_TEMP) || this.fact(INDEX_TEMP)) return uncertain();
+    const prior = this.fact(INDEX);
+    let created = false;
+    try {
+      await this.#create(INDEX_TEMP,bytes,'file');
+      created = true;
+      const source = this.fact(INDEX_TEMP) ?? uncertain();
+      if (source.dev !== this.fact(HARNESS)?.dev || (prior && prior.dev !== source.dev)) return uncertain();
+      await verifyInputs();
+      if (!(await this.read(INDEX_TEMP)).equals(bytes)) return uncertain();
+      await checkLock(this,lease);
+      await this.guard(INDEX_TEMP,INDEX);
+      this.budget.action();
+      if (prior) {
+        await fs.rename(this.#absolute(INDEX_TEMP),this.#absolute(INDEX));
+        await this.#parentChanged(INDEX_TEMP,false);
+        this.#facts.set(INDEX_TEMP,{kind:'file',stat:null});
+      } else {
+        await fs.link(this.#absolute(INDEX_TEMP),this.#absolute(INDEX));
+      }
+      await this.#parentChanged(INDEX,true);
+      const target = await this.#stat(INDEX,prior ? 'file' : 'pair');
+      if (!target || !sameIdentity(source,target) || target.size !== source.size ||
+          target.mtimeNs !== source.mtimeNs || target.nlink !== (prior ? 1n : 2n)) return uncertain();
+      this.#facts.set(INDEX,{kind:prior ? 'file' : 'pair',stat:target});
+      if (!prior) {
+        const alias = await this.#stat(INDEX_TEMP,'pair');
+        if (!alias || !sameStamp(alias,target)) return uncertain();
+        this.#facts.set(INDEX_TEMP,{kind:'pair',stat:alias});
+        if (!(await this.read(INDEX_TEMP)).equals(bytes)) return uncertain();
+        await checkLock(this,lease);
+        await this.guard(INDEX_TEMP,INDEX);
+        this.budget.action();
+        await fs.unlink(this.#absolute(INDEX_TEMP));
+        await this.#parentChanged(INDEX_TEMP,false);
+        this.#facts.set(INDEX_TEMP,{kind:'file',stat:null});
+        const final = await this.#stat(INDEX,'file');
+        if (!final || !sameIdentity(source,final) || final.mtimeNs !== source.mtimeNs ||
+            final.size !== source.size) return uncertain();
+        this.#facts.set(INDEX,{kind:'file',stat:final});
+      }
+      await this.flushDirectory(HARNESS);
+      if (!(await this.read(INDEX)).equals(bytes)) return uncertain();
+      await checkLock(this,lease);
+    } catch (error) {
+      // Remove only a complete, still-owned single-link temp with the original inputs intact.
+      if (created && this.fact(INDEX_TEMP)?.nlink === 1n) {
+        await verifyInputs();
+        if (!(await this.read(INDEX_TEMP)).equals(bytes)) return uncertain();
+        await checkLock(this,lease);
+        await this.guard(INDEX_TEMP,INDEX);
+        this.budget.action();
+        await fs.unlink(this.#absolute(INDEX_TEMP));
+        await this.#parentChanged(INDEX_TEMP,false);
+        this.#facts.set(INDEX_TEMP,{kind:'file',stat:null});
+        await this.flushDirectory(HARNESS);
+      }
+      throw error;
+    }
   }
 
   async link(from: string, to: string): Promise<void> {

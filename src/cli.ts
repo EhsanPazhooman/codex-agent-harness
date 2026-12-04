@@ -1,45 +1,108 @@
 #!/usr/bin/env node
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import type { CliResult, Diagnostic } from './types';
+import { parseArguments } from './cli/arguments';
+import { packageVersion } from './cli/package';
+import { failedException, failure, publishRead, render, success } from './cli/results';
+import type { DoctorData, StatusData } from './cli/project';
+import type { CliResult } from './types';
+import type { ReadData } from './cli/read-project';
 
 const help = `Usage: codexagentharness [--help | --version] [--json]
+       codexagentharness status [--root DIRECTORY] [--json]
+       codexagentharness doctor [--root DIRECTORY] [--json]
+       codexagentharness (validate | graph validate) [--root DIRECTORY] [--json]
+       codexagentharness coverage [--root DIRECTORY] [--project-id ID] [--branch BRANCH] [--json]
+       codexagentharness (context | impact) TARGET [--root DIRECTORY] [--project-id ID] [--branch BRANCH] [--config-path PATH] [--json]
+       codexagentharness index [--root DIRECTORY] [--json]
+       codexagentharness (bootstrap | sync) prepare --project-id ID [--branch BRANCH] [--config-path PATH] [--root DIRECTORY] [--json]
+       codexagentharness (bootstrap | sync) apply (--preview | --fingerprint SHA256 --reason REASON) --project-id ID [--branch BRANCH] [--config-path PATH] [--root DIRECTORY] [--json]
+       codexagentharness sync recover --mode bootstrap|incremental [--action rollback|finish|cleanup --fingerprint SHA256 --reason REASON --confirm-quiescent] [--root DIRECTORY] [--json]
+
+TARGET is an exact ID, --path PATH, --keyword TEXT, or --symbol NAME [--in-file PATH].
+Sync apply always requires --status pending|synced. Recovery finish requires --project-id ID and permits --branch BRANCH.
+Example (POSIX): codexagentharness bootstrap apply --preview --project-id example --json < proposal.json
+
+Commands:
+  status          Inspect recorded sync metadata
+  doctor          Check the runtime, schemas, and project configuration
 
 Options:
-  -h, --help     Show help
-  -v, --version  Show version
-  --json         Emit one JSON result
+  -h, --help      Show help
+  -v, --version   Show version
+  --root DIRECTORY  Use the specified project directory
+  --json          Emit one JSON result
 `;
 
-function run(args: string[]): CliResult<{ text?: string }> {
-  const positional = args.filter((arg) => arg !== '--json');
-  const invalidJson = args.filter((arg) => arg === '--json').length > 1;
-  if (!invalidJson && (positional.length === 0 || (positional.length === 1 && ['-h', '--help'].includes(positional[0])))) {
-    return { ok: true, data: { text: help }, warnings: [], errors: [] };
-  }
-  if (!invalidJson && positional.length === 1 && ['-v', '--version'].includes(positional[0])) {
-    const metadata: unknown = JSON.parse(readFileSync(join(__dirname, '..', 'package.json'), 'utf8'));
-    if (typeof metadata !== 'object' || metadata === null || !('version' in metadata) || typeof metadata.version !== 'string') {
-      throw new Error('Package metadata has no valid version.');
+type Data = { text: string } | StatusData | DoctorData | ReadData;
+
+async function dispatch(command: ReturnType<typeof parseArguments>['command']): Promise<CliResult<Data>> {
+  if (!command) return failure('INVALID_ARGUMENTS');
+  switch (command.name) {
+    case 'help': return success({ text: help });
+    case 'version': return success({ text: packageVersion() });
+    case 'status':
+    case 'doctor': {
+      const { inspectProject }: typeof import('./cli/project') = require('./cli/project');
+      return inspectProject(command.name, command.root);
     }
-    return { ok: true, data: { text: metadata.version }, warnings: [], errors: [] };
+    default: {
+      const { readProject }: typeof import('./cli/read-project') = require('./cli/read-project');
+      try { return await readProject(command); }
+      catch (error) {
+        const { readFailure }: typeof import('./cli/read-errors') = require('./cli/read-errors');
+        return readFailure(error);
+      }
+    }
   }
-  const error: Diagnostic = { code: 'INVALID_ARGUMENTS', message: `Unsupported or invalid arguments: ${args.join(' ')}` };
-  return { ok: false, data: {}, warnings: [], errors: [error] };
 }
 
-const args = process.argv.slice(2);
-let result: CliResult<{ text?: string }>;
-try {
-  result = run(args);
-} catch {
-  result = { ok: false, data: {}, warnings: [], errors: [{ code: 'INTERNAL_ERROR', message: 'Unable to execute the CLI.' }] };
+function humanText(data: Data): string {
+  if ('text' in data) return data.text;
+  if ('not_checked' in data) return 'Doctor checks passed for Node.js, shipped schemas, project root, sync metadata, and configuration.';
+  if (!('state' in data)) {
+    const { describeRead }: typeof import('./cli/read-project') = require('./cli/read-project');
+    return describeRead(data);
+  }
+  const record = data.state === null
+    ? 'No recorded sync state.'
+    : `Recorded sync status: ${data.state.status} (${data.state.phase}, ${data.state.outcome}).`;
+  return `Sync metadata is clear and readable.\n${record}\nRecorded status does not establish current source freshness.`;
 }
-if (args.includes('--json')) {
-  process.stdout.write(`${JSON.stringify(result)}\n`);
-} else if (result.ok) {
-  process.stdout.write(`${result.data.text?.replace(/\n$/, '') ?? ''}\n`);
-} else {
-  process.stderr.write(`${result.errors.map((error) => `${error.code}: ${error.message}`).join('\n')}\n`);
+
+async function main(args: string[]): Promise<void> {
+  const first = args[0] === '--json' ? args[1] : args[0];
+  if (first === 'bootstrap' || first === 'sync' || first === 'index') {
+    const json = args.includes('--json');
+    let output;
+    try {
+      const { parseTransactionArguments }: typeof import('./cli/transaction-arguments') = require('./cli/transaction-arguments');
+      const command = parseTransactionArguments(args);
+      if (command === 'approval-required') {
+        output = {...render(failure('APPROVAL_REQUIRED'),json,humanText),ok:false};
+      } else if (command) {
+        const { runTransaction }: typeof import('./cli/transaction') = require('./cli/transaction');
+        output = await runTransaction(command,json);
+      } else output = {...render(failure('INVALID_ARGUMENTS'),json,humanText),ok:false};
+    } catch (error) {
+      output = {...render(failedException(error),json,humanText),ok:false};
+    }
+    if (output.stdout) process.stdout.write(output.stdout);
+    if (output.stderr) process.stderr.write(output.stderr);
+    process.exitCode = output.ok ? 0 : 1;
+    return;
+  }
+  const { json, command } = parseArguments(args);
+  let result: CliResult<Data>;
+  try {
+    result = await dispatch(command);
+  } catch (error) {
+    result = failedException(error);
+  }
+  const bounded = command && ['validate','graph validate','coverage','context','impact'].includes(command.name);
+  const { stdout, stderr, ok } = bounded ? publishRead(result, json, humanText)
+    : { ...render(result, json, humanText), ok:result.ok };
+  if (stdout) process.stdout.write(stdout);
+  if (stderr) process.stderr.write(stderr);
+  process.exitCode = ok ? 0 : 1;
 }
-process.exitCode = result.ok ? 0 : 1;
+
+void main(process.argv.slice(2));

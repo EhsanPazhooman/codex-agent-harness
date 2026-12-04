@@ -8,10 +8,10 @@ import { serializeYaml } from '../infrastructure/yaml';
 import { validateSyncLock } from './contracts';
 import { captureRootInput, guardPrototypes, invalid } from './intake';
 import { Observation, assertClear, localIdentity, sameIdentity, sameMetadata, sameStamp, uncertain, type SyncInspection } from './observation';
-import { HARNESS, LOCK } from './paths';
+import { HARNESS, LOCK, SNAPSHOT } from './paths';
 import { bootstrapFailure, bootstrapProposal, publishBootstrap, type BootstrapApplyResult } from './bootstrap-transaction';
 import { beginRecovery, type BootstrapRecoveryDecision, type BootstrapRecoveryInspection, type BootstrapRecoveryResult } from './recovery';
-import { TransactionBudget } from './transaction-fs';
+import { TransactionBudget, TransactionFiles } from './transaction-fs';
 
 export { validateSyncState, validateSyncLock, validateRecoveryPlan } from './contracts';
 export type { SyncState, SyncLockDocument, RecoveryPlan } from './contracts';
@@ -91,6 +91,30 @@ export async function inspectSyncState(root: ProjectRoot): Promise<SyncInspectio
 
 export async function assertSyncReadable(root: ProjectRoot): Promise<void> {
   assertClear(await inspectSyncState(root));
+}
+
+/** Rebuild the fixed cache using an owner acquired and spent in this call. */
+export async function rebuildDerivedIndex(input: ProjectRoot, expected?: BigIntStats) {
+  const root = captureRootInput(input);
+  await assertSyncReadable(root);
+  const preflight = new TransactionFiles(root,new TransactionBudget());
+  await preflight.directory('',expected);
+  await preflight.directory(HARNESS);
+  if (!await preflight.discover(SNAPSHOT)) {
+    throw new InfrastructureError('BOOTSTRAP_REQUIRED','An accepted source snapshot is required.');
+  }
+  await preflight.verify();
+  const lock = await acquireIncrementalLease(root);
+  try {
+    const lease = readIncrementalLease(lock);
+    if (!sameIdentity(lease.rootStat,preflight.fact('') ?? uncertain()) ||
+        !sameIdentity(lease.harnessStat,preflight.fact(HARNESS) ?? uncertain())) return uncertain();
+    const {publishIndexUnderLease}: typeof import('./derived-index') = require('./derived-index');
+    return await publishIndexUnderLease(root,lock);
+  } finally {
+    try { await releaseSyncLock(lock); }
+    catch { abandonIncrementalLease(lock); return uncertain(); }
+  }
 }
 
 function isConflict(error: unknown): boolean {

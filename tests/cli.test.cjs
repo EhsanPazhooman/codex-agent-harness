@@ -25,7 +25,7 @@ test('version flags use package metadata', () => {
 });
 
 test('invalid commands and argument combinations fail', () => {
-  for (const args of [['doctor'], ['--unknown'], ['--help', '--version'], ['--json', '--json']]) {
+  for (const args of [['unsupported-command'], ['--unknown'], ['--help', '--version'], ['--json', '--json']]) {
     const result = run(...args);
     assert.equal(result.status, 1);
     if (!args.includes('--json')) {
@@ -51,9 +51,9 @@ test('JSON success contains one clean result envelope', () => {
 });
 
 test('JSON failure contains a diagnostic and no logging', () => {
-  const result = run('doctor', '--json');
+  const result = run('unsupported-command', '--json');
   assert.equal(result.status, 1);
   assert.equal(result.stderr, '');
   const body = JSON.parse(result.stdout);
-  assert.deepEqual(body, { ok: false, data: {}, warnings: [], errors: [{ code: 'INVALID_ARGUMENTS', message: 'Unsupported or invalid arguments: doctor --json' }] });
+  assert.deepEqual(body, { ok: false, data: null, warnings: [], errors: [{ code: 'INVALID_ARGUMENTS', message: 'Unsupported or invalid arguments. See --help for usage.' }] });
 });
