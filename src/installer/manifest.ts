@@ -5,6 +5,7 @@ import { hashBytes } from '../infrastructure/hashing';
 import { normalizeRelative } from '../infrastructure/paths';
 import { parseYaml, serializeYaml, YAML_MAX_BYTES } from '../infrastructure/yaml';
 import { capture } from '../sync/intake';
+import { guardUpgradeMarker } from '../sync/observation';
 import { schemaRegistry } from '../validation/registry';
 import { CATALOG, MANIFEST_PATH, pathOrder } from './catalog';
 import { decodeUtf8, InstallerObserver, ObservationBudget, resolveInstallerRoot } from './observation';
@@ -69,9 +70,14 @@ export function serializeManifest(input: unknown): string {
 
 /** Reads the exact fixed destination in a selected, canonical project directory. */
 export async function readManifest(root: string): Promise<{readonly manifest: Manifest; readonly hash: string} | null> {
-  const observer = new InstallerObserver(await resolveInstallerRoot(root), 'target', new ObservationBudget());
-  const {bytes} = await observer.observe(MANIFEST_PATH, true);
-  const result = bytes ? Object.freeze({manifest: parseManifest(bytes), hash: hashBytes(bytes)}) : null;
-  await observer.verify();
-  return result;
+  const selected = await resolveInstallerRoot(root);
+  const guard = guardUpgradeMarker(selected);
+  const observer = new InstallerObserver(selected, 'target', new ObservationBudget());
+  await guard();
+  try {
+    const {bytes} = await observer.observe(MANIFEST_PATH, true);
+    const result = bytes ? Object.freeze({manifest: parseManifest(bytes), hash: hashBytes(bytes)}) : null;
+    await observer.verify();
+    return result;
+  } finally { await guard(); }
 }

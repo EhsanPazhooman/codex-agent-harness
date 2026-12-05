@@ -34,6 +34,11 @@ export async function loadKnowledgeRepository(callerRoot: ProjectRoot, hooks: Kn
   const resolved = await resolveProjectRoot(captured);
   if (resolved.canonical !== captured) return stop('inaccessible','root');
   const root = Object.freeze({canonical:resolved.canonical});
+  // Observation imports this module's limits. Resolve the guard only after
+  // this module has initialized and the repository has admitted the root.
+  const { guardUpgradeMarker }: typeof import('../sync/observation') = require('../sync/observation');
+  const checkUpgrade = () => guardUpgradeMarker(root)();
+  await checkUpgrade();
   const tracked = new Map<string, Identity>();
   async function check(identity:string, expected?:Identity): Promise<Identity> {
    const absolute = identity ? await resolveRelative(root,identity,false,KNOWLEDGE_MAX_ENTRIES,countPathEntry) : root.canonical;
@@ -64,6 +69,7 @@ export async function loadKnowledgeRepository(callerRoot: ProjectRoot, hooks: Kn
    let missing = false;
    try { await fs.lstat(path.join(absolute,name)); }
    catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') missing = true; }
+   await checkUpgrade();
    await checkAll();
    if (!missing) return stop('inaccessible','absence_unproven');
   }
@@ -111,7 +117,7 @@ export async function loadKnowledgeRepository(callerRoot: ProjectRoot, hooks: Kn
    const file=await resolveRelative(root,c.identity,false,KNOWLEDGE_MAX_ENTRIES,countPathEntry); const before=await fs.lstat(file);
    if (!before.isFile() || before.isSymbolicLink()) return stop('invalid','unsafe_file');
    if (before.size > MAX_FILE_BYTES || before.size > KNOWLEDGE_MAX_BYTES-bytes) return stop('limit','bytes');
-   await hooks.beforeRead?.(c.identity); await checkAll();
+   await hooks.beforeRead?.(c.identity); await checkUpgrade(); await checkAll();
    const data=await readBytes(root,c.identity,{kind:'managed'},Math.min(MAX_FILE_BYTES,KNOWLEDGE_MAX_BYTES-bytes),KNOWLEDGE_MAX_ENTRIES,countPathEntry,{dev:before.dev,ino:before.ino}); bytes+=data.length;
    const after=await fs.lstat(file); await checkAll();
    if (!after.isFile() || before.dev!==after.dev || before.ino!==after.ino || before.size!==after.size || before.mtimeMs!==after.mtimeMs || before.ctimeMs!==after.ctimeMs) return stop('inaccessible','file_changed');
@@ -120,15 +126,20 @@ export async function loadKnowledgeRepository(callerRoot: ProjectRoot, hooks: Kn
    let record; try { record=validateKnowledgeRecordType(c.type,parseYaml(text)); } catch (e) { if (e instanceof InfrastructureError && e.code === 'YAML_LIMIT') return stop('limit','yaml'); return stop('invalid','record'); }
    records.push({path:c.identity,record});
   }
-  await hooks.beforeFinish?.(); await checkAll();
+  await hooks.beforeFinish?.(); await checkUpgrade(); await checkAll();
   for (const [identity,old] of observed) {
    const file=await resolveRelative(root,identity,false,KNOWLEDGE_MAX_ENTRIES,countPathEntry); const now=await fs.lstat(file);
    if (!now.isFile() || now.isSymbolicLink() || now.dev!==old.dev || now.ino!==old.ino || now.size!==old.size || now.mtimeMs!==old.mtimeMs || now.ctimeMs!==old.ctimeMs) return stop('inaccessible','file_changed');
   }
   await checkAll();
-  try { return {status:'loaded',index:createKnowledgeIndex(records)}; } catch (e) { if (e instanceof PersistenceLimitError || (e instanceof InfrastructureError && e.code === 'KNOWLEDGE_LIMIT')) return stop('limit','structured_data'); return stop('invalid','duplicate_or_invalid'); }
+  let index: KnowledgeIndex;
+  try { index=createKnowledgeIndex(records); } catch (e) { if (e instanceof PersistenceLimitError || (e instanceof InfrastructureError && e.code === 'KNOWLEDGE_LIMIT')) return stop('limit','structured_data'); return stop('invalid','duplicate_or_invalid'); }
+  await checkAll();
+  await checkUpgrade();
+  return {status:'loaded',index};
  } catch (e) {
   if (e instanceof Stop) return {status:e.status,code:e.code};
+  if (e instanceof InfrastructureError && e.code === 'RECOVERY_REQUIRED') return {status:'inaccessible',code:e.code};
   if (e instanceof InfrastructureError && (e.code === 'DIRECTORY_LIMIT' || e.code === 'FILE_TOO_LARGE')) return {status:'limit',code:'resource_limit'};
   return {status:'inaccessible',code:'filesystem'};
  }

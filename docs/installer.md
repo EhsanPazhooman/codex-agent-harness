@@ -66,3 +66,16 @@ The developer accepted IP-16-A, IP-16-B, read-only IP-16-C and the GATE BLOCKED 
 Implement separate opt-in publication for the five catalogued Native files and guarded extension of the existing manifest, preserving prior entries and user-owned config and data. Require exact revalidation, genuine cooperative exclusion, safe publication and failure/recovery boundaries, idempotency and tests. Verify config coexistence where supported and refuse uncertain cases.
 
 Complete installation-aware readiness distinctions, developer-assisted installed-project Native Smoke, actual supported host activation and behavior, project-layer Rules discovery, supported POSIX Native execution, and integrated representative project and safety/failure tests. Preserve the IP-15 evidence limits until superseded by observed behavior. These are mandatory gates for the complete v0.1.0 release in IP-19. IP-17 upgrades and migrations must preserve ownership and Knowledge and cannot silently enable deferred Native publication.
+
+
+## IP-17-C installation version assessment
+
+Installation Doctor retains the existing Core and Native checks and adds the recognized release and declared data-profile assessment from the actual package. A present or uncertain interruption marker keeps the recovery-required diagnostic. Inspect an observed upgrade stage with `update recover`. Core and data-migration journal admission are separate. The 0.1.0 package has no forward production resource or data transition. Existing shared files and target ignore rules are preserved.
+
+Native Launcher, Native publication, Native Manifest extension, installed-project smoke, active project rules discovery, and Native POSIX verification remain mandatory IP-18 gates for v0.1.0.
+
+## IP-17 installation and release boundary
+
+Installation-aware Doctor adds bounded package release and declared-profile compatibility information and distinguishes that assessment from uninspected Knowledge data. It retains existing Core integrity and Native-blocked results. A present or uncertain shared interruption marker keeps recovery-required behavior. A healthy installed profile is not evidence of Knowledge validity, baseline approval, source freshness, analyzer readiness, or Native activation. Existing user files and `.gitignore` are preserved.
+
+IP-17 leaves production Native resources unavailable. IP-18 must still implement and verify Native Launcher binding, Native publication and Manifest extension, installed-project Native Smoke, active project Rules discovery, and supported Native POSIX behavior. These are mandatory v0.1.0 release gates, together with integrated E2E and safety verification. IP-19 remains responsible for npm packaging and release verification. Final IP-17 acceptance awaits the integrated checkpoint, independent architect review, and exact-commit three-platform Node 24 CI.

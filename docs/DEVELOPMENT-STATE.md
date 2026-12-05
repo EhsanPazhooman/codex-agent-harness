@@ -293,3 +293,31 @@ The submitted Windows Node 24 focused runs recorded A at 15 passes and one skip 
 IP-17 retains upgrades and migrations for supported contracts, preserving ownership and Knowledge. IP-18 now owns Native launcher binding, Native publication, guarded manifest extension, and installed-project Native verification as mandatory gates for the complete v0.1.0 release. IP-19 retains packaging and release. See [installer scope and release gates](installer.md).
 
 Independent checkpoint review, a developer-owned commit and push, successful exact-commit Ubuntu, Windows and macOS Node 24 CI, and explicit developer acceptance remain required. IP-17 through IP-19 remain unstarted.
+
+
+## 2026-12-04 - IP-17-A implementation pending independent review
+
+IP-17-A adds exact release comparison, an explicit compatibility registry, read-only Core upgrade planning, and pure migration routing on the accepted IP-16 checkpoint. Production declares only 0.1.0, with zero forward upgrade edges and zero migration steps. Eleven focused tests bring the expected integrated baseline to 975. IP-17-B and C remain unstarted. See [upgrade and migration planning](upgrade-migrations.md).
+
+
+## 2026-12-05 - IP-17-B blocked at the Bootstrap candidate boundary
+
+IP-17-A is accepted. IP-17-B adds the shared upgrade marker checks and a partial resource transaction and recovery implementation. Publication remains disabled pending authorization for the Bootstrap candidate engine to check the marker after synchronous validation and before its first managed read. The accepted integrated baseline is 975. IP-17-C remains unstarted. See [upgrade and migration planning](upgrade-migrations.md).
+
+
+## 2026-12-05 - IP-17-B Bootstrap candidate gate resolved
+
+The final scope extension places the fixed upgrade-marker check after Bootstrap candidate validation and before its first managed observation. The unchanged Bootstrap suite and direct-consumer gate tests pass. The temporary publication hold is removed. Nine focused B tests bring the expected integrated baseline to 984 pending independent review. Production still has zero forward edges and migrations. IP-17-C remains unstarted. See [upgrade and migration planning](upgrade-migrations.md).
+
+
+## IP-17-C continuation
+
+The Knowledge repository marker gap from the blocked review is resolved under the narrow scope extension. IP-17-C adds fixture-only registered data execution and separate reviewed data recovery alongside production CLI and installation version assessment. Production continues to recognize only 0.1.0 with no forward edges or migration steps. Full regression and exact-commit CI remain checkpoint activities. The Native release gates remain in IP-18.
+
+Local verification passed typecheck and build on Windows Node 24.16.0 and npm 11.13.0. The final C suite passed all ten tests. The selected suites recorded 400 passes and 16 capability skips across 416 tests, including the full IP-12-C and C-R01 reader-gate runs. The expected integrated baseline is 994. Full regression and exact-commit CI remain pending.
+
+## IP-17 checkpoint preparation (verification pending)
+
+The reviewed A, final enabled B, and C implementations are accepted within their stated scopes. The expected integrated baseline is 994 tests: 964 accepted parent tests plus 30 A/B/C tests. Earlier focused evidence recorded A 11/11; B 361 passes and 5 capability skips across 366 tests; C 400 passes and 16 capability skips across 416 selected tests. These results do not replace the required single full regression on the final implementation. The full checkpoint verification is pending; this note makes no claim that its typecheck, build, or regression has passed.
+
+Production still recognizes package 0.1.0, Manifest schema 1, and six declared v1 data-contract domains, with no production forward upgrade or migration steps. Same-release healthy assessment is unchanged and does not validate the installed dataset. Data execution and recovery have only been proven using the fixed three-file disposable Knowledge fixture. Exact-commit Ubuntu, Windows, and macOS Node 24 CI and independent architect review remain pending. Native release obligations remain with IP-18.

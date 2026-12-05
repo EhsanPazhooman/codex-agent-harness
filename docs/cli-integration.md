@@ -129,3 +129,42 @@ Default `init --root DIRECTORY [--json]` is Core-only. Use an existing canonical
 `codexagentharness doctor --root DIRECTORY --installation --json` is read-only and can report healthy Core even while Native remains unverified. Ordinary Doctor is unchanged. The installation mode assesses config, state and installation integrity without launching a Native host. Its outcome does not establish analyzer readiness, source freshness, full installation or Native activation.
 
 `codexagentharness init --root DIRECTORY --native --preview --json` reports a blocked execution, null review fingerprint and `NATIVE_BINDING_UNVERIFIED`. This diagnostic observation carries no execution authority. Actual Native opt-in refuses before acquiring a lease, even with a syntactically valid review. Conflicts, partial claims and Native config coexistence limits remain enforced. IP-18 owns the remaining Native implementation and verification as a complete v0.1.0 release gate.
+
+
+## IP-17-C update, migrate, and installation Doctor
+
+Select the exact existing project directory with an absolute `--root`. The package must have been obtained separately from a trusted source. The update command assesses or changes project Core resources using that package. Preview first, then supply the exact review fingerprint and a bounded reason when a transition is available. Plain update delegates to the Core no-op/refusal path. Release 0.1.0 has zero forward production release edges.
+
+```text
+codexagentharness update --root DIRECTORY [--preview | --review-fingerprint SHA256 --reason REASON] [--json]
+codexagentharness update recover --root DIRECTORY [--action rollback|finish --review-fingerprint SHA256 --reason REASON --confirm-quiescent] [--json]
+codexagentharness migrate --root DIRECTORY [--preview | --review-fingerprint SHA256 --reason REASON] [--json]
+```
+
+On POSIX, preview the update and use the exact available review fingerprint.
+
+```sh
+codexagentharness update --root "/path/to/project" --preview --json
+codexagentharness update --root "/path/to/project" --review-fingerprint "$EXACT_PREVIEW_FINGERPRINT" --reason "Reviewed Core changes" --json
+```
+
+On CMD, inspect Core recovery and select an available action.
+
+```bat
+codexagentharness update recover --root "C:\path\to\project" --json
+codexagentharness update recover --root "C:\path\to\project" --action rollback --review-fingerprint "%EXACT_RECOVERY_FINGERPRINT%" --reason "Reviewed recovery evidence" --confirm-quiescent --json
+```
+
+The reviewed examples require an actual fingerprint from a report with that available action. Recovery inspection does not resolve a lock. Core recovery recognizes only Core plans. A data-migration stage needs manual review in this release. The migrate command reports declared profiles and known contract routes. An unchanged result means no migration is declared. A reviewed migrate invocation is inapplicable in 0.1.0. No production migration recovery command is available.
+
+JSON emits one bounded result with `ok`, `data`, `warnings`, and `errors`. A successfully generated preview or recovery inspection can describe a refusal or blocked stage with `ok:true`. Invalid arguments and execution refusal return `ok:false`, null data, diagnostic codes, and exit 1.
+
+Installation-aware Doctor adds declared release/profile compatibility and migration availability to the existing Core and Native report. Ordinary Doctor retains its previous behavior. Version and resource readiness leave Knowledge validity, baseline acceptance, source freshness and Native activation unverified.
+
+## IP-17 checkpoint notes
+
+The additive `update`, `update recover`, `migrate`, and installation-aware Doctor commands assess installed project resources using the already trusted package. They do not download or install a package. Production 0.1.0 has no forward resource-upgrade edges and no migration steps. Preview and recovery inspection may successfully report an explicit refused or blocked state; execution refusal returns the existing failure envelope with null data, diagnostic codes, and exit 1. A healthy no-op takes no lease and writes nothing. A reviewed fingerprint cannot enable an unsupported path.
+
+Migration assessment reports declared release and data profiles, not observed dataset validity. The no-op does not approve Knowledge, a baseline, source freshness, analyzer readiness, or Native activation. Core recovery only accepts the Core journal; a data-migration journal requires manual review in this release. Existing CLI and Doctor behavior and Native refusal gates remain in force.
+
+The integrated checkpoint remains pending full verification and independent architect review. Exact-commit three-platform CI is still required after developer-owned Git operations. No new CLI contract is accepted by this note.

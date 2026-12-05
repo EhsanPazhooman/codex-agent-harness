@@ -1,6 +1,7 @@
 import { constants, type BigIntStats } from 'node:fs';
 import * as fs from 'node:fs/promises';
-import { join } from 'node:path';
+import { isAbsolute, join, normalize } from 'node:path';
+import { types } from 'node:util';
 import { InfrastructureError } from '../infrastructure/errors';
 import { MAX_FILE_BYTES } from '../infrastructure/filesystem';
 import { hashBytes } from '../infrastructure/hashing';
@@ -9,8 +10,8 @@ import { parseYaml } from '../infrastructure/yaml';
 import { KNOWLEDGE_MAX_ENTRIES, KNOWLEDGE_MAX_PATH_ENTRIES } from '../knowledge/repository';
 import type { Diagnostic } from '../types';
 import { UINT64_MAX, validateRecoveryPlan, validateSyncLock, validateSyncState, type LocalIdentity, type SyncState } from './contracts';
-import { guardPrototypes, limit } from './intake';
-import { HARNESS, LOCK, PLAN, STAGING, STATE } from './paths';
+import { captureRootInput, guardPrototypes, limit } from './intake';
+import { HARNESS, LOCK, PLAN, STAGING, STATE, UPGRADE_MARKER, UPGRADE_STAGING } from './paths';
 
 export interface SyncInspection {
   status: 'clear' | 'locked' | 'recovery_required';
@@ -21,6 +22,13 @@ export interface SyncInspection {
 
 export function uncertain(): never {
   throw new InfrastructureError('RECOVERY_REQUIRED', 'Sync metadata is unsafe, incomplete, or changed during observation.');
+}
+
+/** Distinguishes observed marker entries from a failed absence proof for direct readers. */
+export class UpgradeMarkerError extends InfrastructureError {
+  constructor(readonly presence: 'present' | 'uncertain') {
+    super('RECOVERY_REQUIRED', 'Upgrade staging is present or its absence could not be verified.');
+  }
 }
 
 export function sameIdentity(a: BigIntStats, b: BigIntStats): boolean {
@@ -73,6 +81,8 @@ export function sameMetadata(a: Survey, b: Survey): boolean {
 }
 
 type Directory = {name: string; stat: BigIntStats};
+type SurveyOwner = {rootStat: BigIntStats; harnessStat?: BigIntStats;
+  lock?: {stat: BigIntStats; bytes: Buffer}};
 
 /** One operation owns its enumeration budgets across all repeated observations. */
 export class Observation {
@@ -111,7 +121,7 @@ export class Observation {
     }
   }
 
-  async #names(directories: readonly Directory[]): Promise<Map<string, string>> {
+  async #names(directories: readonly Directory[], only?: string): Promise<Map<string, string>> {
     await this.#check(directories);
     const {name} = directories[directories.length - 1];
     const dir = await fs.opendir(this.absolute(name), {encoding: 'buffer'} as unknown as Parameters<typeof fs.opendir>[1]);
@@ -125,14 +135,48 @@ export class Observation {
         if (name && ++this.#managed > KNOWLEDGE_MAX_ENTRIES) return limit('Managed directory visits.');
         const bytes: unknown = entry.name;
         if (!Buffer.isBuffer(bytes)) return uncertain();
+        if (only && bytes.toString('utf8').toLowerCase() !== only) continue;
         const spelling = decode(bytes);
         const folded = spelling.toLowerCase();
+        if (only === UPGRADE_MARKER && names.has(folded)) throw new UpgradeMarkerError('present');
         if (!validPortableComponent(spelling) || !Buffer.from(spelling).equals(bytes) || names.has(folded)) return uncertain();
         names.set(folded, spelling);
       }
     } finally { await dir.close(); }
     await this.#check(directories);
     return names;
+  }
+
+  /** Fixed marker probe for direct readers that may run under a genuine Sync lease. */
+  async assertUpgradeAbsent(): Promise<void> {
+    if ((await this.upgradeStage()).stage) throw new UpgradeMarkerError('present');
+  }
+
+  async upgradeStage(): Promise<{root: BigIntStats; harness: BigIntStats | null; stage: BigIntStats | null}> {
+    let markerListed = false;
+    try {
+      const root = await this.stat('', true);
+      if (!root) return uncertain();
+      const parents = [{name: '', stat: root}];
+      const harness = await this.#lookup(HARNESS, await this.#names(parents, HARNESS), true);
+      let stage: BigIntStats | null = null;
+      if (harness) {
+        parents.push({name: HARNESS, stat: harness});
+        const names = await this.#names(parents, UPGRADE_MARKER);
+        markerListed = names.has(UPGRADE_MARKER);
+        stage = await this.#lookup(UPGRADE_STAGING, names, true);
+      }
+      await this.#check(parents);
+      return {root, harness, stage};
+    } catch (error) {
+      if (error instanceof UpgradeMarkerError) throw error;
+      throw new UpgradeMarkerError(markerListed ? 'present' : 'uncertain');
+    }
+  }
+
+  async #checkUpgradeMarker(parents: readonly Directory[], names: Map<string, string>): Promise<void> {
+    if (names.has(UPGRADE_MARKER) || await this.stat(UPGRADE_STAGING, true)) return uncertain();
+    await this.#check(parents);
   }
 
   async #lookup(name: string, names: Map<string, string>, directory: boolean): Promise<BigIntStats | null> {
@@ -178,6 +222,7 @@ export class Observation {
     const {root, harness, staging, lockFile, stateFile} = observed;
     if (!harness) return uncertain();
     const directories = [{name: '', stat: root}, {name: HARNESS, stat: harness}];
+    await this.#checkUpgradeMarker(directories, await this.#names(directories, UPGRADE_MARKER));
     if (staging) directories.push({name: STAGING, stat: staging});
     else if (await this.stat(STAGING, true)) return uncertain();
     await this.#expect(STATE, stateFile);
@@ -186,8 +231,16 @@ export class Observation {
     await this.#check(directories);
   }
 
-  async survey(expected?: {rootStat: BigIntStats; harnessStat?: BigIntStats;
-    lock?: {stat: BigIntStats; bytes: Buffer}}): Promise<{inspection: SyncInspection; observed?: Survey}> {
+  survey(expected?: SurveyOwner) {
+    return this.#survey(expected);
+  }
+
+  /** Upgrade-specific observation of the exact stage; no other marker or Sync rule is relaxed. */
+  surveyUpgrade(stage: BigIntStats, expected?: SurveyOwner) {
+    return this.#survey(expected, stage);
+  }
+
+  async #survey(expected?: SurveyOwner, upgrade?: BigIntStats): Promise<{inspection: SyncInspection; observed?: Survey}> {
     let state: SyncState | null = null;
     try {
       const root = await this.stat('', true);
@@ -198,10 +251,14 @@ export class Observation {
       if (expected?.harnessStat && (!harness || !sameIdentity(harness, expected.harnessStat))) return uncertain();
       await this.#check(directories);
       const observed: Survey = {root, harness, staging: null, stateFile: null, stateBytes: null, lockFile: null, lockBytes: null};
-      if (!harness) return {inspection: inspection('clear', state), observed};
+      if (!harness) return upgrade ? uncertain() : {inspection: inspection('clear', state), observed};
 
       directories.push({name: HARNESS, stat: harness});
       const names = await this.#names(directories);
+      const upgradeStage = upgrade ? await this.#lookup(UPGRADE_STAGING, names, true) : null;
+      if (upgrade) {
+        if (!upgradeStage || !sameIdentity(upgrade, upgradeStage)) return uncertain();
+      } else await this.#checkUpgradeMarker(directories, names);
       for (const spelling of names.keys()) {
         if (/^sync-state(?:\.|$)/.test(spelling) && spelling !== 'sync-state.yaml' && spelling !== 'sync-state.lock.yaml') {
           return uncertain();
@@ -231,6 +288,7 @@ export class Observation {
         const chain = [...directories, {name: STAGING, stat: staging}];
         const staged = await this.#names(chain);
         const manifest = await this.#lookup(PLAN, staged, false);
+        if (upgrade && (manifest || staged.size)) return uncertain();
         if (manifest) {
           const bytes = await this.#read(PLAN, manifest, chain);
           const plan = validateRecoveryPlan(yaml(bytes));
@@ -248,6 +306,8 @@ export class Observation {
       await this.#expect(STATE, observed.stateFile);
       const repeatedStaging = await this.stat(STAGING, true);
       if (staging && repeatedStaging ? !sameStamp(staging, repeatedStaging) : staging !== repeatedStaging) return uncertain();
+      if (upgradeStage) await this.#check([...directories, {name: UPGRADE_STAGING, stat: upgradeStage}]);
+      else await this.#checkUpgradeMarker(directories, names);
       await this.#check(directories);
       if (state && state.phase !== 'completed') return uncertain();
       return {inspection: inspection(lock && !owned ? 'locked' : 'clear', state), observed};
@@ -259,6 +319,21 @@ export class Observation {
       return {inspection: inspection('recovery_required', state, code)};
     }
   }
+}
+
+export function guardUpgradeMarker(root: ProjectRoot): () => Promise<void> {
+  // Direct readers already admit the root before this narrow fixed-path probe.
+  if (!root || typeof root !== 'object' || types.isProxy(root)) return uncertain();
+  const descriptor = Object.getOwnPropertyDescriptor(root, 'canonical');
+  const canonical: unknown = descriptor && Object.hasOwn(descriptor, 'value') ? descriptor.value : null;
+  if (typeof canonical !== 'string' || Buffer.byteLength(canonical) > 4096 ||
+      canonical.includes('\0') || !isAbsolute(canonical) || normalize(canonical) !== canonical) return uncertain();
+  const observation = new Observation({canonical});
+  return () => observation.assertUpgradeAbsent();
+}
+
+export function probeUpgradeStage(root: ProjectRoot) {
+  return new Observation(captureRootInput(root)).upgradeStage();
 }
 
 function inspection(status: SyncInspection['status'], state: SyncState | null, code = 'RECOVERY_REQUIRED'): SyncInspection {

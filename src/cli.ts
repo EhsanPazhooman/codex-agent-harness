@@ -16,6 +16,9 @@ const help = `Usage: codexagentharness [--help | --version] [--json]
        codexagentharness index [--root DIRECTORY] [--json]
        codexagentharness init --root DIRECTORY [--config-stdin] [--preview | --review-fingerprint SHA256 --reason REASON] [--json]
        codexagentharness init --root DIRECTORY --native --preview [--json]
+       codexagentharness update --root DIRECTORY [--preview | --review-fingerprint SHA256 --reason REASON] [--json]
+       codexagentharness update recover --root DIRECTORY [--action rollback|finish --review-fingerprint SHA256 --reason REASON --confirm-quiescent] [--json]
+       codexagentharness migrate --root DIRECTORY [--preview | --review-fingerprint SHA256 --reason REASON] [--json]
        codexagentharness requirement fingerprint [--json]
        codexagentharness (bootstrap | sync) prepare --project-id ID [--branch BRANCH] [--config-path PATH] [--root DIRECTORY] [--json]
        codexagentharness (bootstrap | sync) apply (--preview | --fingerprint SHA256 --reason REASON) --project-id ID [--branch BRANCH] [--config-path PATH] [--root DIRECTORY] [--json]
@@ -31,6 +34,9 @@ Commands:
   status          Inspect recorded sync metadata
   doctor          Check the runtime, schemas, and project configuration
   requirement fingerprint  Read one Requirement JSON record from noninteractive stdin
+  update          Assess installed Core resources or inspect Core upgrade recovery
+  migrate         Assess declared data profiles without reading the data
+  Release 0.1.0 has no registered forward production release or migration.
 
 Options:
   -h, --help      Show help
@@ -78,6 +84,14 @@ function humanText(data: Data): string {
 
 async function main(args: string[]): Promise<void> {
   const first = args[0] === '--json' ? args[1] : args[0];
+  if (first === 'update' || first === 'migrate') {
+    const { runVersionCommand }: typeof import('./cli/version-command') = require('./cli/version-command');
+    const output = await runVersionCommand(args);
+    if (output.stdout) process.stdout.write(output.stdout);
+    if (output.stderr) process.stderr.write(output.stderr);
+    process.exitCode = output.ok ? 0 : 1;
+    return;
+  }
   if (first === 'doctor' && args.includes('--installation')) {
     const { runInstallationDoctor }: typeof import('./cli/installation-doctor') = require('./cli/installation-doctor');
     const output = await runInstallationDoctor(args);

@@ -17,6 +17,7 @@ import { validateSourceInventoryForPersistence } from '../source/state-validatio
 import { analyzeProjectStructure, buildAnalyzedGraph, type ProjectStructuralResult } from '../analyzers';
 import { normalizeRelative, type ProjectRoot } from '../infrastructure/paths';
 import { InfrastructureError } from '../infrastructure/errors';
+import { guardUpgradeMarker } from '../sync/observation';
 import type { ProjectContext } from '../contracts/snapshot';
 import type { SourceInventory } from '../contracts/source';
 import type { GraphDocument } from '../contracts/relations';
@@ -113,7 +114,9 @@ export async function prepareBootstrap(root:ProjectRoot, projectContext:unknown,
  const context = readProjectContext(projectContext);
  const captured = await captureRoot({canonical});
  const exactIdentity = await exactRoot(captured.root);
+ const guardUpgrade = guardUpgradeMarker(captured.root);
  async function ensureRoot(): Promise<void> {
+  await guardUpgrade();
   try { await checkRoot(captured.root, captured.identity); await checkExactRoot(captured.root, exactIdentity); }
   catch { change(); }
  }
@@ -164,6 +167,7 @@ export async function prepareBootstrap(root:ProjectRoot, projectContext:unknown,
   }
  };
  const owner: BootstrapPreparation = Object.freeze({report: () => structuredClone(owners.get(owner)!.report)});
+ await ensureRoot();
  owners.set(owner, {root: captured.root, identity: captured.identity, exactIdentity, analysis, report});
  return owner;
 }
@@ -232,7 +236,17 @@ export async function validateBootstrapCandidate(preparation: BootstrapPreparati
  const state = owners.get(preparation);
  if (!state) return invalid();
  const {root, identity, report, exactIdentity} = state;
- const recheck = () => recheckBootstrapSource(root, identity, report.configHash, report.inventory,
-  0, () => checkExactRoot(root, exactIdentity));
- return candidateEngine.build(preparation, state, input, recheck);
+ let marker: ReturnType<typeof guardUpgradeMarker> | undefined;
+ const guardUpgrade = () => (marker ??= guardUpgradeMarker(root))();
+ const recheck = async () => {
+  await guardUpgrade();
+  try {
+   await recheckBootstrapSource(root, identity, report.configHash, report.inventory,
+    0, async () => { await guardUpgrade(); await checkExactRoot(root, exactIdentity); });
+  } finally { await guardUpgrade(); }
+ };
+ // The engine guards its first managed read after synchronous proposal validation.
+ const candidate = await candidateEngine.build(preparation, state, input, recheck);
+ await guardUpgrade();
+ return candidate;
 }

@@ -7,7 +7,7 @@ import { validPortableComponent, type ProjectRoot } from '../infrastructure/path
 import { parseYaml } from '../infrastructure/yaml';
 import { guardPrototypes, limit } from './intake';
 import { localIdentity, missing, sameIdentity, sameStamp, uncertain } from './observation';
-import { BOOTSTRAP_DIRECTORIES, HARNESS, LOCK, PLAN, STATE, STAGING, parentOf, recordLeaf } from './paths';
+import { BOOTSTRAP_DIRECTORIES, HARNESS, LOCK, PLAN, STATE, STAGING, UPGRADE_MARKER, UPGRADE_STAGING, parentOf, recordLeaf } from './paths';
 import type { SyncLock } from './index';
 
 export const RECOVERY_LOCK = HARNESS + '/sync-state.recovery.lock.yaml';
@@ -132,6 +132,10 @@ export class TransactionFiles {
     for (const directory of [...directories].sort()) {
       if (this.has(directory)) await this.#expect(directory);
     }
+    if (this.has(HARNESS) && this.fact(HARNESS)) {
+      if (this.#names.get(HARNESS)?.has(UPGRADE_MARKER) || await this.#stat(UPGRADE_STAGING, 'directory')) return uncertain();
+      await this.#chain(HARNESS);
+    }
     for (const name of new Set([...anchors, ...names])) {
       if (this.has(name)) await this.#expect(name);
     }
@@ -160,6 +164,8 @@ export class TransactionFiles {
       }
     } finally { await directory.close(); }
     await this.#chain(name);
+    if (name === HARNESS && (found.has(UPGRADE_MARKER) || await this.#stat(UPGRADE_STAGING, 'directory'))) return uncertain();
+    if (name === HARNESS) await this.#chain(name);
     return found;
   }
 

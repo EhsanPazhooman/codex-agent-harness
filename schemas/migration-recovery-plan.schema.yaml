@@ -1,0 +1,60 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://codexagentharness.local/schemas/migration-recovery-plan.schema.yaml
+type: object
+additionalProperties: false
+required: [version, kind, fixture, transaction, root, harness, stage, lock, lockWitness, registry, bindings,
+  route, profile, package, unchanged, review, reasonHash, semantic, applying, committed, entries]
+properties:
+  version: {type: integer, const: 1}
+  kind: {const: data-migration}
+  fixture: {const: ip17-c-knowledge-fixture-v1}
+  transaction: {type: string, pattern: '^[0-9a-f]{32}$'}
+  root: {$ref: '#/$defs/stamp'}
+  harness: {$ref: '#/$defs/stamp'}
+  stage: {$ref: '#/$defs/stamp'}
+  lock: {$ref: '#/$defs/image'}
+  lockWitness: {$ref: '#/$defs/image'}
+  registry: {$ref: '#/$defs/hash'}
+  bindings: {$ref: '#/$defs/hash'}
+  route: {$ref: '#/$defs/hash'}
+  profile: {const: accepted-v1-contracts}
+  package: {$ref: '#/$defs/hash'}
+  unchanged: {$ref: '#/$defs/hash'}
+  review: {$ref: '#/$defs/hash'}
+  reasonHash: {$ref: '#/$defs/hash'}
+  semantic: {$ref: '#/$defs/hash'}
+  applying: {$ref: '#/$defs/image'}
+  committed: {$ref: '#/$defs/image'}
+  entries:
+    type: array
+    minItems: 3
+    maxItems: 3
+    items: {$ref: '#/$defs/entry'}
+$defs:
+  hash: {type: string, pattern: '^sha256:[0-9a-f]{64}$'}
+  stamp:
+    type: array
+    minItems: 8
+    maxItems: 8
+    items: {type: string, pattern: '^-?[0-9]{1,20}$'}
+  image:
+    type: object
+    additionalProperties: false
+    required: [hash, size, stamp]
+    properties:
+      hash: {$ref: '#/$defs/hash'}
+      size: {type: integer, minimum: 1, maximum: 65536}
+      stamp: {$ref: '#/$defs/stamp'}
+  entry:
+    type: object
+    additionalProperties: false
+    required: [path, parent, original, backup, candidate, publish, restore]
+    properties:
+      path:
+        enum: [project-knowledge/global.yaml, project-knowledge/requirements/example.yaml, project-knowledge/graph/relationships.yaml]
+      parent: {$ref: '#/$defs/stamp'}
+      original: {$ref: '#/$defs/image'}
+      backup: {$ref: '#/$defs/image'}
+      candidate: {$ref: '#/$defs/image'}
+      publish: {$ref: '#/$defs/image'}
+      restore: {$ref: '#/$defs/image'}

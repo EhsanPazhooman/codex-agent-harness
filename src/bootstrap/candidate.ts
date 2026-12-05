@@ -24,6 +24,7 @@ import { workRefused } from '../context/selection-work';
 import { validateDatabaseIntegrity } from '../database/integrity';
 import { validateSourceSnapshotForPersistence } from '../source/snapshot';
 import { calculateSourceCoverage, validateSourceCoverageForPersistence } from '../source/coverage';
+import { guardUpgradeMarker, UpgradeMarkerError } from '../sync/observation';
 import { capture, changed, compare, exact, invalid, limit, reason } from './intake';
 import { observeManaged, SNAPSHOT, SEMANTIC, type ManagedObservation } from './managed';
 
@@ -244,6 +245,13 @@ async function buildCandidate(candidates: CandidateOwners['candidates'], prepara
   throw error;
  }
 
+ try { await guardUpgradeMarker(state.root)(); }
+ catch (error) {
+  if (error instanceof UpgradeMarkerError && error.presence === 'uncertain') {
+   throw new InfrastructureError('BOOTSTRAP_INELIGIBLE', 'Managed state is unavailable or unsafe.');
+  }
+  throw error;
+ }
  const first = await observeManaged(state.root, state.identity, targets);
  const snapshot = validateSourceSnapshotForPersistence({
   schema_version: 1, scope: a.inventory.scope, scope_fingerprint: a.scopeFingerprint, project_context: a.projectContext,

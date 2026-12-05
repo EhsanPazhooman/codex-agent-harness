@@ -1,0 +1,56 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://codexagentharness.local/schemas/upgrade-recovery-plan.schema.yaml
+type: object
+additionalProperties: false
+required: [version, kind, transaction, lockHash, lock, lockWitness, root, harness, stage, source, target, manifestSchema, registry, edge, review, reasonHash, stateHash, unchanged, package, entries]
+properties:
+  version: {const: 1}
+  kind: {const: core-upgrade}
+  transaction: {type: string, pattern: '^[a-f0-9]{32}(?![\s\S])'}
+  lockHash: {$ref: '#/$defs/hash'}
+  lock: {$ref: '#/$defs/stamp'}
+  lockWitness: {$ref: '#/$defs/image'}
+  root: {$ref: '#/$defs/stamp'}
+  harness: {$ref: '#/$defs/stamp'}
+  stage: {$ref: '#/$defs/stamp'}
+  source: {$ref: '#/$defs/release'}
+  target: {$ref: '#/$defs/release'}
+  manifestSchema: {const: 1}
+  registry: {$ref: '#/$defs/hash'}
+  edge: {type: string, maxLength: 64, pattern: '^[a-z][a-z0-9-]*(?![\s\S])'}
+  review: {$ref: '#/$defs/hash'}
+  reasonHash: {$ref: '#/$defs/hash'}
+  stateHash: {anyOf: [{type: 'null'}, {$ref: '#/$defs/hash'}]}
+  unchanged: {$ref: '#/$defs/hash'}
+  package: {$ref: '#/$defs/hash'}
+  entries:
+    type: array
+    minItems: 1
+    maxItems: 7
+    items:
+      type: object
+      additionalProperties: false
+      required: [path, original, backup, candidate, publish, restore]
+      properties:
+        path: {type: string, minLength: 1, maxLength: 128}
+        original: {$ref: '#/$defs/image'}
+        backup: {$ref: '#/$defs/image'}
+        candidate: {$ref: '#/$defs/image'}
+        publish: {$ref: '#/$defs/image'}
+        restore: {$ref: '#/$defs/image'}
+$defs:
+  release: {type: string, minLength: 1, maxLength: 128}
+  hash: {type: string, pattern: '^sha256:[a-f0-9]{64}(?![\s\S])'}
+  stamp:
+    type: array
+    minItems: 8
+    maxItems: 8
+    items: {type: string, maxLength: 24, pattern: '^-?(0|[1-9][0-9]*)(?![\s\S])'}
+  image:
+    type: object
+    additionalProperties: false
+    required: [hash, size, stamp]
+    properties:
+      hash: {$ref: '#/$defs/hash'}
+      size: {type: integer, minimum: 0, maximum: 1048576}
+      stamp: {$ref: '#/$defs/stamp'}

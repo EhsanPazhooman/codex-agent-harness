@@ -271,3 +271,31 @@ IP-17 covers upgrades and migrations for supported contracts with ownership and 
 These IP-18 deliverables block the complete v0.1.0 release in IP-19. Any further scope relaxation requires explicit developer approval. Milestone ordering remains IP-17, IP-18 and IP-19 after this checkpoint.
 
 Independent checkpoint review, a developer-owned commit and push, successful exact-commit Ubuntu, Windows and macOS Node 24 CI, and explicit developer acceptance remain required. IP-17 through IP-19 remain unstarted.
+
+
+## 2026-12-04 - IP-17-A implementation pending independent review
+
+IP-17-A adds exact release comparison, an explicit compatibility registry, read-only Core upgrade planning, and pure migration routing on the accepted IP-16 checkpoint. Production declares only 0.1.0, with zero forward upgrade edges and zero migration steps. Eleven focused tests bring the expected integrated baseline to 975. IP-17-B and C remain unstarted. See [upgrade and migration planning](upgrade-migrations.md).
+
+
+## 2026-12-05 - IP-17-B blocked at the Bootstrap candidate boundary
+
+IP-17-A is accepted. IP-17-B adds the shared upgrade marker checks and a partial resource transaction and recovery implementation. Publication remains disabled pending authorization for the Bootstrap candidate engine to check the marker after synchronous validation and before its first managed read. The accepted integrated baseline is 975. IP-17-C remains unstarted. See [upgrade and migration planning](upgrade-migrations.md).
+
+
+## 2026-12-05 - IP-17-B Bootstrap candidate gate resolved
+
+The final scope extension places the fixed upgrade-marker check after Bootstrap candidate validation and before its first managed observation. The unchanged Bootstrap suite and direct-consumer gate tests pass. The temporary publication hold is removed. Nine focused B tests bring the expected integrated baseline to 984 pending independent review. Production still has zero forward edges and migrations. IP-17-C remains unstarted. See [upgrade and migration planning](upgrade-migrations.md).
+
+
+## IP-17-C implementation status
+
+IP-17-C implements registered semantic-preserving execution in disposable fixtures. Data migration uses separate journal and recovery admission behind the shared primary Sync lease. Production update and migrate assess the actual 0.1.0 release and declared domain profiles. Existing production registries contain no forward transition. Independent review precedes the final integrated checkpoint. IP-18 retains the Native Launcher, publication, Manifest extension, installed-project smoke, active rules discovery, and POSIX verification gates.
+
+## IP-17 checkpoint preparation
+
+The reviewed IP-17 implementation is ready for its final integrated verification pass, subject to preservation preflight. That pass is one typecheck, one build, and one full regression against the 994-test expected baseline. Independent architect review and exact-commit three-platform Node 24 CI remain conditions for final IP-17 acceptance; no result is asserted by this planning entry.
+
+The production upgrade and migration registries remain empty of forward transitions. A future production data migration requires explicit version contracts and validators, semantic-preservation evidence, bounded domain adapters, reviewed profile and Manifest transition, derived-state policy, and production recovery integration. Fixture schemas and versions do not define released production history. The data-migration journal stays separate from the Core upgrade journal and uses the existing shared marker and genuine primary lease.
+
+IP-18 still owns Native Launcher binding, Native publication and Manifest extension, installed-project Native Smoke, active project Rules discovery, supported Native POSIX verification, integrated E2E, and safety verification. These remain mandatory v0.1.0 release gates. IP-19 retains npm packaging and release verification.
