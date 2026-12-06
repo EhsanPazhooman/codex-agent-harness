@@ -293,3 +293,14 @@ Added registered data execution and semantic-preservation validation, a disposab
 The developer has accepted the reviewed IP-17-A, final enabled IP-17-B, and IP-17-C implementation scope. The final integrated checkpoint is pending one full local verification and independent architect review. The implementation adds bounded release compatibility and migration registries, read-only planning, reviewed Core resource transactions, shared marker gates, and registered deterministic data execution with semantic-preservation validation. Core recovery uses a distinct bounded journal and reviewed rollback or finish under the genuine shared Sync lease. Production 0.1.0 remains at Manifest v1 with zero forward resource-upgrade edges and zero production migration steps. The only executable data-migration transaction is a closed disposable fixture proof; no production transition is enabled. No checkpoint verification success is claimed here.
 
 IP-18 remains responsible for Native Launcher binding and publication, Native Manifest extension, installed-project smoke, active project Rules discovery, and supported Native POSIX verification. These remain mandatory v0.1.0 release gates. Final IP-17 acceptance also requires successful checkpoint verification and exact-commit three-platform CI after developer-owned Git operations.
+
+
+## IP-18-C1 validation
+
+Added disposable C#, Vue/TypeScript and mixed profile validation for the accepted Core and CLI. The developer-assisted Skills and new-session retrieval require separate observations. Native launcher acceptance and later release gates remain open.
+
+## 2026-12-06 - IP-18-C1 accepted with deferred controls
+
+Closed IP-18-C1 after independent review and developer acceptance. All three representative fixture lanes passed, the Mixed Requirement reached verified with all five criteria satisfied, and the whole-claim evidence reconciliation committed and was verified. Persistent Knowledge retrieval and automatic Skill selection were observed. The controlled full regression recorded 997 tests, 963 passes, 34 capability skips, and zero failures or cancellations.
+
+The additional S06 host-visible negative controls for `project-sync`, `project-develop`, and `project-review` are **DEFERRED**. IP-18-A retains the Native launcher blocker and is the next target pending separate authorization. Existing IP-18-B, IP-18-C2, and IP-19 prerequisites remain in force.

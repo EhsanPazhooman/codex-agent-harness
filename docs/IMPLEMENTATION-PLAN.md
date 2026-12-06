@@ -299,3 +299,16 @@ The reviewed IP-17 implementation is ready for its final integrated verification
 The production upgrade and migration registries remain empty of forward transitions. A future production data migration requires explicit version contracts and validators, semantic-preservation evidence, bounded domain adapters, reviewed profile and Manifest transition, derived-state policy, and production recovery integration. Fixture schemas and versions do not define released production history. The data-migration journal stays separate from the Core upgrade journal and uses the existing shared marker and genuine primary lease.
 
 IP-18 still owns Native Launcher binding, Native publication and Manifest extension, installed-project Native Smoke, active project Rules discovery, supported Native POSIX verification, integrated E2E, and safety verification. These remain mandatory v0.1.0 release gates. IP-19 retains npm packaging and release verification.
+
+
+## IP-18-C1 validation
+
+The approved reordering permits C1 Core and Skills validation while IP-18-A remains blocked on the launcher and B remains pending. C2 requires both tracks and retains actual Windows and POSIX Native execution, installed Hooks and active project Rules discovery. IP-19 remains blocked on the mandatory IP-18 gates. Exact-commit Ubuntu, Windows and macOS Node 24 CI belongs to a later developer-owned checkpoint after IP-18 completion.
+
+## 2026-12-06 - IP-18-C1 closed with deferred controls
+
+**ACCEPTED WITH DEFERRED CONTROLS.** Independent closure review and explicit developer acceptance are complete. The controlled full regression passed with 997 tests counted, 963 passed, 34 capability skips, and zero failures, cancellations or todos. The Mixed Requirement is verified following the committed whole-claim evidence reconciliation. Persistent Knowledge retrieval and automatic Skill selection were observed.
+
+Additional host-visible S06 negative-control observations for `project-sync`, `project-develop`, and `project-review` are **DEFERRED** by developer decision. Preserve the accepted Bootstrap and Requirements observations, existing CLI refusals and endpoint comparisons, security controls, analyzer coverage limits, and bounded Context/Impact verification.
+
+The next development target is IP-18-A, which retains its Native launcher blocker and requires separate authorization before work begins. IP-18-B remains pending. IP-18-C2 depends on both tracks and retains actual Windows and POSIX Native execution, installed Hooks, and active project Rules discovery. IP-19 remains blocked on the mandatory IP-18 gates. Exact-commit three-platform Node 24 CI remains a later developer-owned checkpoint.

@@ -321,3 +321,18 @@ Local verification passed typecheck and build on Windows Node 24.16.0 and npm 11
 The reviewed A, final enabled B, and C implementations are accepted within their stated scopes. The expected integrated baseline is 994 tests: 964 accepted parent tests plus 30 A/B/C tests. Earlier focused evidence recorded A 11/11; B 361 passes and 5 capability skips across 366 tests; C 400 passes and 16 capability skips across 416 selected tests. These results do not replace the required single full regression on the final implementation. The full checkpoint verification is pending; this note makes no claim that its typecheck, build, or regression has passed.
 
 Production still recognizes package 0.1.0, Manifest schema 1, and six declared v1 data-contract domains, with no production forward upgrade or migration steps. Same-release healthy assessment is unchanged and does not validate the installed dataset. Data execution and recovery have only been proven using the fixed three-file disposable Knowledge fixture. Exact-commit Ubuntu, Windows, and macOS Node 24 CI and independent architect review remain pending. Native release obligations remain with IP-18.
+
+
+## IP-18-C1 validation
+
+The developer approved Core and Skills validation ahead of Native launcher resolution. The starting parent is 744117faf4581f9b4d3dcd8fc384384c7bf7fdf8 and its retained integrated checkpoint is 994 tests. This governs C1 alongside the historical pending checkpoint notes above. C1 adds disposable project validation with separate developer-assisted sessions and independent review. See [IP-18-C1 validation](ip18-c1-validation.md).
+
+## 2026-12-06 - IP-18-C1 developer acceptance
+
+**ACCEPTED WITH DEFERRED CONTROLS.** The developer formally closed IP-18-C1 after the independent architect verified the final closure archive and transaction consistency. All three deterministic representative fixture lanes passed. The Mixed `REQ-DISPLAY-NAME` lifecycle reached `verified`, all five acceptance criteria were satisfied, and the final whole-claim evidence reconciliation committed and was verified. Developer-started sessions demonstrated persistent Knowledge retrieval and automatic `project-review` Skill selection. No blocking implementation defect remained.
+
+The accepted local controlled regression on Node 24.16.0 used test-file concurrency 2 and counted 997 tests: 963 passed, 34 capability skips, and zero failures, cancellations or todos. Earlier integrated timeouts and the isolated pass remain in the evidence. The final closure archive, `IP-18-C1-R01-closure.zip`, has SHA-256 `21e16b1a287b8c5429e9d89651bf8bd570faa6fd8bb3f052ab5170f5a69b187d`.
+
+The developer accepted the existing S06 CLI refusals, endpoint comparisons, and the Bootstrap and Requirements approval-boundary observations. The additional host-visible S06 negative-control observations for `project-sync`, `project-develop`, and `project-review` are **DEFERRED**. Analyzer coverage remains partial and Context/Impact verification remains bounded. Skill selection is distinct from Native Hooks and Rules activation. Existing security controls remain in force.
+
+IP-18-A is the next development target, retains its Native launcher blocker, and requires separate authorization to begin. IP-18-B remains pending. IP-18-C2 still requires both tracks, actual Windows and POSIX Native execution, installed Hooks, and active project Rules discovery. IP-19 remains blocked on the mandatory IP-18 gates. Exact-commit Node 24 CI on Ubuntu, Windows, and macOS remains a later developer-owned checkpoint.
