@@ -345,3 +345,15 @@ The developer approved the Core-first v0.1.0 scope in [ADR-001](decisions/ADR-00
 The IP-18-A investigation is **ACCEPTED**. The installed host did not establish the trusted Native launch contract. IP-18-A implementation, IP-18-B and IP-18-C2 are deferred to planned v0.2.0. Native fixture artifacts remain available for testing, and `NATIVE_BINDING_UNVERIFIED` and the existing refusal and approval boundaries remain in force.
 
 The **IP-18 Core Release Gate** is pending final Windows, Ubuntu and macOS Node 24 CI on the exact candidate, independent review and developer acceptance. Accepted parent `34dc611fa87b7837962b4d99544341f3b97cbb9e` anchors the candidate diff. Candidate commit and CI run identifiers are pending developer-owned Git operations. IP-19 covers Core-first packaging and release readiness under the [consolidated prompt](prompts/IP-19.md).
+
+## 2026-12-06 - IP-18 Core Release Gate accepted
+
+The independent architect reviewed the complete CI logs and accepted IP-18 under ADR-001 on `main` at `038cf1168a81acdf901bf472148a55558e6b1cda`. GitHub Actions run `47673760278`, attempt `1`, succeeded on that commit. The matrix used Node 24.22.3 and .NET SDK 10.0.404. [Accepted CI run](https://github.com/EhsanPazhooman/codex-agent-harness/actions/runs/47673760278/attempts/1)
+
+| Platform | Job ID | Passed | Capability skips |
+| --- | --- | ---: | ---: |
+| Ubuntu | `146158677772` | 997 | 0 |
+| Windows | `146158678144` | 970 | 27 |
+| macOS | `146158678089` | 987 | 10 |
+
+All three platforms recorded zero failures, cancellations or todos. Typecheck, build, CLI version and help, and all three C1 fixture tests passed on each platform. The earlier local failures, capability limits and deferred C1 S06 controls retain their historical scope. IP-18-A implementation, IP-18-B and IP-18-C2 remain deferred to planned v0.2.0. IP-19 begins from this accepted baseline and requires its own candidate verification and independent review.

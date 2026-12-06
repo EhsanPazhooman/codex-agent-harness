@@ -324,11 +324,13 @@ The next development target is IP-18-A, which retains its Native launcher blocke
 | IP-18-C1 | **ACCEPTED WITH DEFERRED CONTROLS** and closed. The host-visible S06 controls for `project-sync`, `project-develop` and `project-review` remain deferred. |
 | IP-18-A investigation | **ACCEPTED**. Native launcher implementation remains blocked and is deferred to planned v0.2.0. |
 | IP-18-B and IP-18-C2 | **DEFERRED TO PLANNED v0.2.0**. Production installation, lifecycle Hooks, Rules and integrated Native verification require separate acceptance. |
-| IP-18 Core Release Gate | **PENDING** final Node 24 CI on the exact candidate commit across Windows, Ubuntu and macOS, independent review and developer acceptance. |
-| IP-19 | Core-first packaging and release readiness. See the [consolidated implementation prompt](prompts/IP-19.md). |
+| IP-18 Core Release Gate | **ACCEPTED** under ADR-001 after independent review of the exact-commit CI logs. |
+| IP-19 | Core-first packaging and release readiness, in progress from the accepted IP-18 baseline. See the [consolidated implementation prompt](prompts/IP-19.md). |
 
 The accepted starting point is `34dc611fa87b7837962b4d99544341f3b97cbb9e` on `main`. Its accepted Windows Node 24.16.0 regression counted 997 tests, with 963 passes, 34 capability skips and zero failures, cancellations or todos. Earlier failures and the accepted bounded verification and analyzer limitations remain part of the record.
 
-The matrix retains the complete `npm test` suite, including security, recovery and Native refusal tests. It provisions the .NET 10 SDK and passes its selected executable to the existing C1 application fixtures. Test assertions, scope and capability skips retain their accepted contracts. The exact candidate SHA and actual Actions run and attempt IDs are pending authorized Git operations. Record per-platform Node/SDK versions, counts, skip reasons and outcomes against the candidate SHA before Core gate acceptance.
+The matrix retains the complete `npm test` suite, including security, recovery and Native refusal tests. It provisions the .NET 10 SDK and passes its selected executable to the existing C1 application fixtures. Test assertions, scope and capability skips retain their accepted contracts.
+
+IP-18 was accepted on `main` at `038cf1168a81acdf901bf472148a55558e6b1cda`. Actions run `47673760278`, attempt `1`, used Node 24.22.3 and .NET SDK 10.0.404. Ubuntu job `146158677772` passed 997 with zero skips, Windows job `146158678144` passed 970 with 27 skips, and macOS job `146158678089` passed 987 with 10 skips. Each platform recorded zero failures, cancellations or todos and passed typecheck, build, CLI version and help, and all three C1 fixture tests. [Accepted CI run](https://github.com/EhsanPazhooman/codex-agent-harness/actions/runs/47673760278/attempts/1)
 
 IP-19 begins on the accepted Core gate baseline. It verifies the actual installed tarball and final release metadata under the approved scope. Future packaging changes require verification on their own exact commit before release. Publication requires independent final review and separate developer authorization.

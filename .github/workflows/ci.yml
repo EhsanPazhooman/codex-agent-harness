@@ -48,3 +48,8 @@ jobs:
       - run: npm test
       - run: node dist/cli.js --version
       - run: node dist/cli.js --help
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Verify the installed npm package
+        run: python .github/scripts/verify-release-package.py

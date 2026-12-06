@@ -33,6 +33,8 @@ Init preview (CMD): codexagentharness init --root "C:\\work\\my project" --confi
 Commands:
   status          Inspect recorded sync metadata
   doctor          Check the runtime, schemas, and project configuration
+  init            Install Core resources and five instruction-only Skills (Node.js 24.x)
+  init --native --preview  Show a blocked compatibility diagnostic (NATIVE_BINDING_UNVERIFIED)
   requirement fingerprint  Read one Requirement JSON record from noninteractive stdin
   update          Assess installed Core resources or inspect Core upgrade recovery
   migrate         Assess declared data profiles without reading the data

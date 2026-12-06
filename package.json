@@ -2,8 +2,19 @@
   "name": "codexagentharness",
   "version": "0.1.0",
   "private": true,
-  "description": "A local foundation for supporting software development with Native Codex",
+  "description": "Core-first local project Knowledge and development workflows for Codex",
   "type": "commonjs",
+  "files": [
+    "dist/**/*.js",
+    "schemas/*.schema.yaml",
+    "docs/semantic-contract.md",
+    "templates/AGENTS.md",
+    "templates/.agents/skills/project-bootstrap/SKILL.md",
+    "templates/.agents/skills/project-develop/SKILL.md",
+    "templates/.agents/skills/project-requirements/SKILL.md",
+    "templates/.agents/skills/project-review/SKILL.md",
+    "templates/.agents/skills/project-sync/SKILL.md"
+  ],
   "bin": {
     "codexagentharness": "dist/cli.js"
   },

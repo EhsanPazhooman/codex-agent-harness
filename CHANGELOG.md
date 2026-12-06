@@ -311,3 +311,13 @@ The additional S06 host-visible negative controls for `project-sync`, `project-d
 The developer approved [ADR-001](docs/decisions/ADR-001-core-first-v0.1.0.md) for Core, CLI and five instruction-only Codex Skills. IP-01 through IP-17 are accepted. IP-18-C1 remains closed and accepted with deferred S06 controls for `project-sync`, `project-develop` and `project-review`. The IP-18-A investigation is accepted, with Native launcher implementation, IP-18-B and IP-18-C2 deferred to planned v0.2.0. Native installation remains blocked with `NATIVE_BINDING_UNVERIFIED`.
 
 The IP-18 Core Release Gate is pending exact-candidate Node 24 CI on Windows, Ubuntu and macOS. CI provisions the .NET 10 SDK for the existing C1 application fixtures. IP-19 owns Core-first packaging and release integrity. This entry records a scope decision and pending verification.
+
+## 2026-12-06 - IP-18 Core Release Gate accepted
+
+The independent architect accepted IP-18 under ADR-001 on `main` at `038cf1168a81acdf901bf472148a55558e6b1cda` after reviewing the complete CI logs. Actions run `47673760278`, attempt `1`, used Node 24.22.3 and .NET SDK 10.0.404. Ubuntu job `146158677772` passed 997 with zero skips, Windows job `146158678144` passed 970 with 27 skips, and macOS job `146158678089` passed 987 with 10 skips. All three recorded zero failures, cancellations or todos. Typecheck, build, CLI version and help, and all three C1 fixture tests passed on each platform. [Accepted CI run](https://github.com/EhsanPazhooman/codex-agent-harness/actions/runs/47673760278/attempts/1)
+
+IP-18-A implementation, IP-18-B and IP-18-C2 remain deferred to planned v0.2.0. Historical failures, analyzer limitations and deferred C1 controls remain recorded.
+
+## Unreleased - Core-first v0.1.0 packaging candidate
+
+The npm allowlist ships the compiled Core CLI and runtime modules, runtime schemas, semantic contract, five instruction-only Skill templates, shared instructions template and README. Native source fixtures remain available in the repository. The CLI identifies Native preview as a blocked compatibility diagnostic. The package remains private pending independent review and developer publication decisions.
