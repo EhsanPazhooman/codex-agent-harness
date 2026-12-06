@@ -304,3 +304,10 @@ Added disposable C#, Vue/TypeScript and mixed profile validation for the accepte
 Closed IP-18-C1 after independent review and developer acceptance. All three representative fixture lanes passed, the Mixed Requirement reached verified with all five criteria satisfied, and the whole-claim evidence reconciliation committed and was verified. Persistent Knowledge retrieval and automatic Skill selection were observed. The controlled full regression recorded 997 tests, 963 passes, 34 capability skips, and zero failures or cancellations.
 
 The additional S06 host-visible negative controls for `project-sync`, `project-develop`, and `project-review` are **DEFERRED**. IP-18-A retains the Native launcher blocker and is the next target pending separate authorization. Existing IP-18-B, IP-18-C2, and IP-19 prerequisites remain in force.
+
+
+## Unreleased ? Core-first v0.1.0 scope
+
+The developer approved [ADR-001](docs/decisions/ADR-001-core-first-v0.1.0.md) for Core, CLI and five instruction-only Codex Skills. IP-01 through IP-17 are accepted. IP-18-C1 remains closed and accepted with deferred S06 controls for `project-sync`, `project-develop` and `project-review`. The IP-18-A investigation is accepted, with Native launcher implementation, IP-18-B and IP-18-C2 deferred to planned v0.2.0. Native installation remains blocked with `NATIVE_BINDING_UNVERIFIED`.
+
+The IP-18 Core Release Gate is pending exact-candidate Node 24 CI on Windows, Ubuntu and macOS. CI provisions the .NET 10 SDK for the existing C1 application fixtures. IP-19 owns Core-first packaging and release integrity. This entry records a scope decision and pending verification.

@@ -1,5 +1,7 @@
 # Codex Skills
 
+> **Current release scope.** Core initialization installs these five instruction-only Skills. Skill discovery and selection are distinct from automatic lifecycle Hooks and Native Rules integration, which are planned for v0.2.0. See [ADR-001](decisions/ADR-001-core-first-v0.1.0.md).
+
 IP-14 supplies a shared `templates/AGENTS.md` and five instruction-only Skill templates in `templates/.agents/skills/`. Their eventual destinations are the selected project's root `AGENTS.md` and `.agents/skills/<name>/SKILL.md`. The workflows reference the installed `.harness/semantic-contract.md`. Templates are inert in this repository. IP-16 owns installation, conflict resolution and preservation of user instructions.
 
 The Skills use the IP-13 JSON CLI and its preview, developer review and fresh revalidation sequence. Preview releases its lease. The developer approves the exact proposal, context, status and CLI fingerprint before Apply. The [CLI reference](cli-integration.md) covers the separate read-only requirement fingerprint helper.

@@ -1,5 +1,7 @@
 # CLI foundation
 
+> **Current release scope.** `init` installs Core and five instruction-only Skills. `init --native --preview` is a diagnostic that reports a blocked plan and `NATIVE_BINDING_UNVERIFIED`. Native execution refuses. Automatic lifecycle Hooks and Native Rules integration are planned for v0.2.0. See [ADR-001](decisions/ADR-001-core-first-v0.1.0.md).
+
 `codexagentharness` is the package executable backed by `dist/cli.js`. Run it with no arguments to see help. Use `-h` or `--help` for help and `-v` or `--version` for the package version. Help and version work outside a project and require no project or schema initialization.
 
 ```text

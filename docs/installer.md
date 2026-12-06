@@ -1,5 +1,7 @@
 # Manifest and read-only installation planning
 
+> **Current release scope.** v0.1.0 supports Core initialization, including the five instruction-only Skills. Native installation remains blocked with `NATIVE_BINDING_UNVERIFIED`. The IP-18 Native milestones described in the historical checkpoint notes below are on the planned v0.2.0 roadmap. See [ADR-001](decisions/ADR-001-core-first-v0.1.0.md).
+
 IP-16-A provides deterministic local planning against the selected project and the shipped package. Installation and Bootstrap are distinct. A plan records observations and proposed actions. IP-16-B owns execution and CLI init. IP-16-C owns safe Native launcher binding, activation and installation-aware Doctor.
 
 ## API

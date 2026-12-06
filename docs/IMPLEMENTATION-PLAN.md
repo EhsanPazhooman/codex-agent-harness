@@ -312,3 +312,23 @@ The approved reordering permits C1 Core and Skills validation while IP-18-A rema
 Additional host-visible S06 negative-control observations for `project-sync`, `project-develop`, and `project-review` are **DEFERRED** by developer decision. Preserve the accepted Bootstrap and Requirements observations, existing CLI refusals and endpoint comparisons, security controls, analyzer coverage limits, and bounded Context/Impact verification.
 
 The next development target is IP-18-A, which retains its Native launcher blocker and requires separate authorization before work begins. IP-18-B remains pending. IP-18-C2 depends on both tracks and retains actual Windows and POSIX Native execution, installed Hooks, and active project Rules discovery. IP-19 remains blocked on the mandatory IP-18 gates. Exact-commit three-platform Node 24 CI remains a later developer-owned checkpoint.
+
+
+## 2026-12-06 ? Core-first v0.1.0 release plan
+
+[ADR-001](decisions/ADR-001-core-first-v0.1.0.md) governs the current release order. Earlier roadmap and checkpoint entries retain their historical scope.
+
+| Work | Current disposition |
+| --- | --- |
+| IP-01 through IP-17 | **ACCEPTED** within their reviewed scopes. |
+| IP-18-C1 | **ACCEPTED WITH DEFERRED CONTROLS** and closed. The host-visible S06 controls for `project-sync`, `project-develop` and `project-review` remain deferred. |
+| IP-18-A investigation | **ACCEPTED**. Native launcher implementation remains blocked and is deferred to planned v0.2.0. |
+| IP-18-B and IP-18-C2 | **DEFERRED TO PLANNED v0.2.0**. Production installation, lifecycle Hooks, Rules and integrated Native verification require separate acceptance. |
+| IP-18 Core Release Gate | **PENDING** final Node 24 CI on the exact candidate commit across Windows, Ubuntu and macOS, independent review and developer acceptance. |
+| IP-19 | Core-first packaging and release readiness. See the [consolidated implementation prompt](prompts/IP-19.md). |
+
+The accepted starting point is `34dc611fa87b7837962b4d99544341f3b97cbb9e` on `main`. Its accepted Windows Node 24.16.0 regression counted 997 tests, with 963 passes, 34 capability skips and zero failures, cancellations or todos. Earlier failures and the accepted bounded verification and analyzer limitations remain part of the record.
+
+The matrix retains the complete `npm test` suite, including security, recovery and Native refusal tests. It provisions the .NET 10 SDK and passes its selected executable to the existing C1 application fixtures. Test assertions, scope and capability skips retain their accepted contracts. The exact candidate SHA and actual Actions run and attempt IDs are pending authorized Git operations. Record per-platform Node/SDK versions, counts, skip reasons and outcomes against the candidate SHA before Core gate acceptance.
+
+IP-19 begins on the accepted Core gate baseline. It verifies the actual installed tarball and final release metadata under the approved scope. Future packaging changes require verification on their own exact commit before release. Publication requires independent final review and separate developer authorization.

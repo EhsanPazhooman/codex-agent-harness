@@ -1,5 +1,7 @@
 # Upgrade and migration planning
 
+> **Current release scope.** v0.1.0 ships Core upgrade and migration infrastructure with zero registered forward production transitions. Native publication remains deferred to the planned v0.2.0 roadmap. The original gate descriptions below remain historical. See [ADR-001](decisions/ADR-001-core-first-v0.1.0.md).
+
 IP-17-A provides read-only planning for Core installations. It is implemented pending independent architect review. The accepted IP-16 checkpoint is `086d15bcb0a80d1c96a4cfd76a189b163ade0296`.
 
 ## Release and data contracts

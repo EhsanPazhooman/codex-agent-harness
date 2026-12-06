@@ -1,5 +1,7 @@
 # Native Codex hooks and rules
 
+> **Historical fixture and roadmap documentation.** v0.1.0 Core installation leaves Native Hooks and Rules inactive. The commands and observations below concern disposable developer-reviewed fixtures. Production Native integration remains blocked and is deferred to the planned v0.2.0 roadmap. See [ADR-001](decisions/ADR-001-core-first-v0.1.0.md).
+
 IP-15 supplies two advisory command hooks and one restrictive rule template under `templates/.codex/`. The templates are prepared for independent review and a developer-assisted Native Smoke. The harness repository does not activate them.
 
 ## Verified host
