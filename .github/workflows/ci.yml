@@ -25,7 +25,17 @@ jobs:
       - name: Select the .NET executable for C1
         shell: pwsh
         run: |
-          $dotnet = (Get-Command dotnet -CommandType Application -ErrorAction Stop).Source
+          $dotnetRoot = $env:DOTNET_ROOT
+          if ([string]::IsNullOrWhiteSpace($dotnetRoot) -or
+              -not [IO.Path]::IsPathFullyQualified($dotnetRoot) -or
+              -not (Test-Path -LiteralPath $dotnetRoot -PathType Container)) {
+            throw 'DOTNET_ROOT must point to an existing absolute .NET installation directory.'
+          }
+          $dotnetName = if ($IsWindows) { 'dotnet.exe' } else { 'dotnet' }
+          $dotnet = Join-Path -Path $dotnetRoot -ChildPath $dotnetName
+          if (-not (Test-Path -LiteralPath $dotnet -PathType Leaf)) {
+            throw "The .NET executable was not found at '$dotnet'."
+          }
           $version = & $dotnet --version
           if ($LASTEXITCODE -ne 0 -or $version -notmatch '^10\.0\.\d+$') {
             throw "Expected a .NET 10 SDK for C1, found '$version'."
