@@ -42,7 +42,7 @@ export async function observeProject(root: ProjectRoot) {
   if (state && !snapshotFile) reject('INCOMPLETE_MODEL');
   const raw = new Map<string, Buffer>();
   if (snapshotFile) raw.set(SNAPSHOT, await files.read(SNAPSHOT));
-  const snapshot = snapshotFile ? validateSourceSnapshotForPersistence(decodeYaml(raw.get(SNAPSHOT)!)) : null;
+  const snapshot = snapshotFile ? validateSourceSnapshotForPersistence(decodeYaml(raw.get(SNAPSHOT)!, 'snapshot')) : null;
   await files.verify();
   async function readConfig() {
     await check();
@@ -52,7 +52,7 @@ export async function observeProject(root: ProjectRoot) {
         onRead: n => files.budget.read(n), beforeContentRead:check});
   }
   const bytes = await readConfig();
-  const config = validateConfig(decodeYaml(bytes));
+  const config = validateConfig(decodeYaml(bytes, 'configuration'));
   async function model() {
     if (!snapshot) reject('BOOTSTRAP_REQUIRED');
     await check();

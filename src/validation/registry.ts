@@ -2,9 +2,10 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import Ajv2020 from 'ajv/dist/2020';
 import type { ValidateFunction } from 'ajv';
-import { parseYaml, canonicalJson } from '../infrastructure/yaml';
+import { parseYaml, canonicalJson, type ArtifactCodec } from '../infrastructure/yaml';
 import { InfrastructureError } from '../infrastructure/errors';
 import { PREFIXES, type RecordType } from '../contracts/models';
+import { OperationBudget } from '../resources/budget';
 
 export const SCHEMA_IDS: Readonly<Record<RecordType, string>> = Object.freeze(Object.fromEntries(Object.keys(PREFIXES).map(t => [t, t.replace(/_/g, '-')])) as Record<RecordType, string>);
 export const ASSETS = Object.freeze(['harness-config', 'evidence', ...Object.values(SCHEMA_IDS), 'graph-edge', 'graph', 'source-inventory', 'source-snapshot', 'coverage', 'sync-state', 'sync-lock', 'recovery-plan', 'incremental-recovery-plan', 'manifest', 'upgrade-recovery-plan', 'migration-recovery-plan'] as const);
@@ -12,13 +13,14 @@ const base = 'https://codexagentharness.local/schemas/';
 /** Registry accepts only shipped assets at the fixed package location. */
 export class SchemaRegistry {
  readonly #validators = new Map<string, ValidateFunction>();
- constructor() {
+ constructor(private readonly failFast = false) {
   const directory = join(__dirname, '..', '..', 'schemas');
-  const ajv = new Ajv2020({strict:true, allErrors:true, coerceTypes:false, removeAdditional:false, useDefaults:false});
+  const ajv = new Ajv2020({strict:true, allErrors:!failFast, coerceTypes:false, removeAdditional:false, useDefaults:false});
   const seen = new Set<string>();
+  const codec = {artifact: 'schema_asset', budget: new OperationBudget('artifact.parse')} as const;
   try {
    for (const name of ASSETS) {
-    const schema = parseYaml(readFileSync(join(directory, `${name}.schema.yaml`), 'utf8'));
+    const schema = parseYaml(readFileSync(join(directory, `${name}.schema.yaml`), 'utf8'), codec);
     if (!schema || typeof schema !== 'object' || Array.isArray(schema) || typeof schema.$id !== 'string') throw new Error('id');
     if (seen.has(schema.$id)) throw new InfrastructureError('DUPLICATE_SCHEMA_ID', 'Duplicate schema identifier.');
     seen.add(schema.$id);
@@ -29,7 +31,16 @@ export class SchemaRegistry {
   } catch (e) { if (e instanceof InfrastructureError && e.code === 'DUPLICATE_SCHEMA_ID') throw e; throw new InfrastructureError('SCHEMA_ASSET_ERROR', 'Unable to load or compile trusted schema assets.'); }
  }
  /** Shape only: does not enforce domain lexical or endpoint rules. */
- validateSchemaOnly(name: string, input: unknown): boolean { const validate = this.#validators.get(name); if (!validate) throw new InfrastructureError('UNKNOWN_SCHEMA', 'Unknown schema identifier.'); try { return !!validate(canonicalJson(input)); } catch { return false; } }
+ validateSchemaOnly(name: string, input: unknown, codec?: ArtifactCodec): boolean {
+  if (codec?.budget.policy.laboratory && !this.failFast) {
+   return (laboratoryInstance ??= new SchemaRegistry(true)).validateSchemaOnly(name, input, codec);
+  }
+  const validate = this.#validators.get(name);
+  if (!validate) throw new InfrastructureError('UNKNOWN_SCHEMA', 'Unknown schema identifier.');
+  if (codec) return !!validate(canonicalJson(input, codec));
+  try { return !!validate(canonicalJson(input)); } catch { return false; }
+ }
 }
 let instance: SchemaRegistry | undefined;
+let laboratoryInstance: SchemaRegistry | undefined;
 export function schemaRegistry(): SchemaRegistry { return instance ??= new SchemaRegistry(); }

@@ -5,8 +5,10 @@ import { randomBytes } from 'node:crypto';
 import { InfrastructureError } from './errors';
 import { normalizeRelative, resolveRelative, type ProjectRoot } from './paths';
 import { isBinary, sourceDecision, type SourceScope } from './scope';
+import { resourceRegistry } from '../resources/policy';
+import { OperationBudget } from '../resources/budget';
 
-export const MAX_FILE_BYTES = 1024 * 1024;
+export const MAX_FILE_BYTES = resourceRegistry['storage.transaction_image.bytes'].legacy;
 export type Access = { kind: 'source'; scope: SourceScope } | { kind: 'managed' } | { kind: 'configuration' };
 function authorize(identity: string, access: Access): void {
   const p = normalizeRelative(identity);
@@ -18,7 +20,10 @@ function authorize(identity: string, access: Access): void {
     throw new InfrastructureError('UNAUTHORIZED_PATH', 'Managed access is limited to Harness data directories.');
   }
 }
-export async function readBytes(root: ProjectRoot, identity: string, access: Access, limit = MAX_FILE_BYTES, maxDirectoryEntries = Infinity, onEntry?: () => void, expected?: {readonly dev:number; readonly ino:number}, readBudget?: {readonly maxBytes:number; readonly onRead:(bytes:number)=>void; readonly distinguishInvalidUtf8?:boolean; readonly beforeContentRead?:()=>Promise<void>}): Promise<Buffer> {
+const readLimit = {
+  source: 'storage.source_file.bytes', managed: 'storage.transaction_image.bytes', configuration: 'storage.configuration.bytes',
+} as const;
+export async function readBytes(root: ProjectRoot, identity: string, access: Access, limit = resourceRegistry[readLimit[access.kind]].legacy, maxDirectoryEntries = Infinity, onEntry?: () => void, expected?: {readonly dev:number; readonly ino:number}, readBudget?: {readonly maxBytes:number; readonly onRead:(bytes:number)=>void; readonly distinguishInvalidUtf8?:boolean; readonly beforeContentRead?:()=>Promise<void>}): Promise<Buffer> {
   authorize(identity, access);
   if (readBudget && (!Number.isSafeInteger(readBudget.maxBytes) || readBudget.maxBytes < 0 || typeof readBudget.onRead !== 'function')) throw new InfrastructureError('INVALID_LIMIT', 'Invalid read budget.');
   if (!Number.isSafeInteger(limit) || limit < 0 || limit > MAX_FILE_BYTES) throw new InfrastructureError('INVALID_LIMIT', 'Invalid file size limit.');
@@ -34,7 +39,11 @@ export async function readBytes(root: ProjectRoot, identity: string, access: Acc
     handle = await fs.open(file, flags);
     const stat = await handle.stat();
     if (!stat.isFile() || stat.dev !== before.dev || stat.ino !== before.ino || (expected && (stat.dev !== expected.dev || stat.ino !== expected.ino))) throw new InfrastructureError('FILE_READ_FAILURE', 'Path changed or is not a regular file.');
-    if (stat.size > limit) throw new InfrastructureError('FILE_TOO_LARGE', 'File exceeds the size limit.');
+    if (stat.size > limit) {
+      if (Number.isSafeInteger(stat.size)) new OperationBudget('artifact.parse').check(readLimit[access.kind], stat.size,
+        'exact', 'FILE_TOO_LARGE', 'File exceeds the size limit.');
+      throw new InfrastructureError('FILE_TOO_LARGE', 'File exceeds the size limit.');
+    }
     await readBudget?.beforeContentRead?.();
     const buf = Buffer.alloc(Math.min(limit + 1, readBudget?.maxBytes ?? limit + 1)); let used = 0;
     while (used < buf.length) { const { bytesRead } = await handle.read(buf, used, buf.length - used, null); if (!bytesRead) break; used += bytesRead; readBudget?.onRead(bytesRead); }

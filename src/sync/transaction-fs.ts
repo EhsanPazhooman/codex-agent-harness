@@ -5,6 +5,8 @@ import { MAX_FILE_BYTES } from '../infrastructure/filesystem';
 import { hashBytes } from '../infrastructure/hashing';
 import { validPortableComponent, type ProjectRoot } from '../infrastructure/paths';
 import { parseYaml } from '../infrastructure/yaml';
+import { OperationBudget } from '../resources/budget';
+import type { YamlArtifact } from '../resources/policy';
 import { guardPrototypes, limit } from './intake';
 import { localIdentity, missing, sameIdentity, sameStamp, uncertain } from './observation';
 import { BOOTSTRAP_DIRECTORIES, HARNESS, LOCK, PLAN, STATE, STAGING, UPGRADE_MARKER, UPGRADE_STAGING, parentOf, recordLeaf } from './paths';
@@ -22,7 +24,6 @@ export const PROBE_LINK = WITNESS + '/probe.bin';
 export const slot = (index: number) => NEW + '/' + String(index).padStart(4, '0') + '.bin';
 export const oldSlot = (index: number) => OLD + '/' + String(index).padStart(4, '0') + '.bin';
 export const witnessSlot = (index: number) => WITNESS + '/' + String(index).padStart(4, '0') + '.bin';
-const byteCap = 256 * 1024 * 1024;
 const anchors = [LOCK, RECOVERY_LOCK, STATE, PLAN];
 const fixedFiles = new Set([LOCK, RECOVERY_LOCK, PLAN, STATE, NEXT, INDEX]);
 const slotName = (name: string) => /^\.harness\/sync-staging\/new\/[0-9]{4}\.bin$/.test(name);
@@ -34,9 +35,11 @@ const noFollow = process.platform === 'win32' ? 0 : (constants.O_NOFOLLOW ?? 0) 
 type Stamp = BigIntStats | null;
 type Kind = 'directory' | 'file' | 'pair';
 
-export function decodeYaml(bytes: Buffer): unknown {
+export function decodeYaml(bytes: Buffer, artifact: YamlArtifact = 'transaction_metadata',
+  budget = new OperationBudget('artifact.parse')): unknown {
   guardPrototypes();
-  return parseYaml(new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(bytes));
+  return parseYaml(new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(bytes),
+    {artifact, budget});
 }
 
 export function equalStamp(a: Stamp, b: Stamp): boolean {
@@ -45,23 +48,18 @@ export function equalStamp(a: Stamp, b: Stamp): boolean {
 
 /** A single budget is shared by inspection and any ensuing operation. */
 export class TransactionBudget {
-  #actions = 0;
-  #visits = 0;
-  #bytes = 0;
-  #hashed = 0;
+  readonly #account = new OperationBudget('transaction.io', undefined, 'unknown');
   action(): void {
-    if (++this.#actions > 500_000) limit('Transaction filesystem actions.');
+    this.#account.charge('work.transaction_actions', 1, 'SYNC_LIMIT', 'Sync limit exceeded. Transaction filesystem actions.');
   }
   visit(): void {
-    if (++this.#visits > 250_000) limit('Transaction directory visits.');
+    this.#account.charge('work.transaction_visits', 1, 'SYNC_LIMIT', 'Sync limit exceeded. Transaction directory visits.');
   }
   read(length: number): void {
-    this.#bytes += length;
-    if (this.#bytes > byteCap) limit('Transaction read bytes.');
+    this.#account.charge('work.transaction_read_bytes', length, 'SYNC_LIMIT', 'Sync limit exceeded. Transaction read bytes.');
   }
   hash(bytes: Buffer): string {
-    this.#hashed += bytes.length;
-    if (this.#hashed > byteCap) limit('Transaction hash bytes.');
+    this.#account.charge('work.transaction_hash_bytes', bytes.length, 'SYNC_LIMIT', 'Sync limit exceeded. Transaction hash bytes.');
     return hashBytes(bytes);
   }
 }

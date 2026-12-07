@@ -12,7 +12,9 @@ import type { ProjectRoot } from '../infrastructure/paths';
 import { normalizeRelative } from '../infrastructure/paths';
 import { InfrastructureError } from '../infrastructure/errors';
 import { hashBytes } from '../infrastructure/hashing';
-import { serializeYaml } from '../infrastructure/yaml';
+import { serializePublishedYaml } from '../infrastructure/yaml';
+import { managedArtifact } from '../sync/paths';
+import { OperationBudget } from '../resources/budget';
 import { createKnowledgeIndex, indexedRecordEvidence, type LocatedRecord } from '../knowledge';
 import { validateRequirementChange, type ChangeDecision, type Requirement } from '../knowledge/lifecycle';
 import { validateGraphForPersistence, validateKnowledgeForPersistence } from '../validation/validator';
@@ -266,10 +268,11 @@ async function buildCandidate(candidates: CandidateOwners['candidates'], prepara
  const artifacts: BootstrapArtifact[] = [];
  let artifactBytes = 0;
  const folded = new Set<string>();
+ const publicationBudget = new OperationBudget('artifact.publish');
  for (const path of targets) {
   if (normalizeRelative(path) !== path || folded.has(path.toLowerCase())) return invalid();
   folded.add(path.toLowerCase());
-  const content = serializeYaml(documents.get(path));
+  const content = serializePublishedYaml(documents.get(path), managedArtifact(path), publicationBudget);
   const sizeBytes = Buffer.byteLength(content);
   artifactBytes += sizeBytes;
   if (artifactBytes > 24 * 1024 * 1024) return limit();

@@ -11,6 +11,7 @@ import { MAX_FILE_BYTES, readBytes } from '../infrastructure/filesystem';
 import { hashBytes } from '../infrastructure/hashing';
 import { validateGraphReferences } from '../graph/validation';
 import { canonicalJson, parseYaml } from '../infrastructure/yaml';
+import { OperationBudget } from '../resources/budget';
 import { validateConfig } from '../config/validation';
 import { scanSourceInventory } from '../source/inventory';
 import { validateSourceInventoryForPersistence } from '../source/state-validation';
@@ -134,10 +135,12 @@ export async function prepareBootstrap(root:ProjectRoot, projectContext:unknown,
   () => checkExactRoot(captured.root, exactIdentity)));
  const bytes = await readConfig();
  let text:string; try { text=new TextDecoder('utf-8',{fatal:true}).decode(bytes); } catch { throw new InfrastructureError('INVALID_UTF8','File is not valid UTF-8.'); }
- const config=validateConfig(parseYaml(text)); const configHash=hashBytes(bytes);
+ const storage = new OperationBudget('artifact.validate');
+ const config=validateConfig(parseYaml(text,{artifact:'configuration',budget:storage.child('artifact.parse')}));
+ const configHash=hashBytes(bytes);
  const scan = () => observe(() => scanSourceInventory(captured.root, config.source));
  const firstScan = await scan();
- const inventory = validateSourceInventoryForPersistence(firstScan);
+ const inventory = validateSourceInventoryForPersistence(firstScan, storage);
  const analysis = await observe(() => analyzeProjectStructure(captured.root, inventory, configPath === undefined ? undefined : {configPath}));
  if (analysis.files.some(file => file.status === 'changed' || file.reason === 'directory_changed') ||
      analysis.outcomes.some(outcome => outcome.reason === 'config_changed')) return change();

@@ -9,6 +9,7 @@ import { validateGraphReferences } from '../graph/validation';
 import { InfrastructureError } from '../infrastructure/errors';
 import { MAX_FILE_BYTES } from '../infrastructure/filesystem';
 import { canonicalJson } from '../infrastructure/yaml';
+import { OperationBudget } from '../resources/budget';
 import { calculateSourceCoverage, validateSourceCoverageForPersistence } from '../source/coverage';
 import { validateSourceSnapshotForPersistence } from '../source/snapshot';
 import { validateSourceInventoryForPersistence } from '../source/state-validation';
@@ -18,7 +19,7 @@ import { invalid, limit } from './intake';
 import { bootstrapPlan, checkLock, cleanup, exactImage, framework, images, manifestBytes, publishState,
   slotLayout, stateFor, targetLayout, type ReadyLease } from './journal';
 import { localIdentity, sameIdentity, uncertain } from './observation';
-import { BOOTSTRAP_DIRECTORIES, HARNESS, INVENTORY, LOCK, PLAN, SNAPSHOT, STATE, STAGING } from './paths';
+import { BOOTSTRAP_DIRECTORIES, HARNESS, INVENTORY, LOCK, PLAN, SNAPSHOT, STATE, STAGING, managedArtifact } from './paths';
 import { INDEX, NEW, NEXT, OLD, RECOVERY_LOCK, TransactionBudget, TransactionFiles, decodeYaml, slot } from './transaction-fs';
 import { readBootstrapLease, type SyncLock } from './index';
 
@@ -84,7 +85,8 @@ export function verifyBootstrapArtifacts(plan: RecoveryPlan, artifacts: Readonly
 /** Pure validation of a complete managed image, including B-R01 declaration provenance. */
 export function verifyManagedArtifacts(artifacts: ReadonlyMap<string, Buffer>,
     expected?: Pick<RecoveryPlan, 'project_context' | 'scope_fingerprint' | 'entries'>) {
-  const parse = (path: string) => decodeYaml(artifacts.get(path) ?? uncertain());
+  const budget = new OperationBudget('artifact.parse');
+  const parse = (path: string) => decodeYaml(artifacts.get(path) ?? uncertain(), managedArtifact(path), budget);
   const inventory = validateSourceInventoryForPersistence(parse(INVENTORY));
   const snapshot = validateSourceSnapshotForPersistence(parse(SNAPSHOT));
   const coverage = validateSourceCoverageForPersistence(parse('.harness/coverage.yaml'));
@@ -187,7 +189,7 @@ async function performBootstrap(proposal: ReturnType<typeof bootstrapProposal>, 
   beginStaging();
   if (!fs.fact(STAGING)) await fs.mkdir(STAGING);
   await fs.create(PLAN, manifest);
-  if (!isDeepStrictEqual(bootstrapPlan(decodeYaml(await fs.read(PLAN))), plan)) return uncertain();
+  if (!isDeepStrictEqual(bootstrapPlan(decodeYaml(await fs.read(PLAN), 'recovery_metadata')), plan)) return uncertain();
   await fs.mkdir(NEW);
   for (const [index, entry] of plan.entries.entries()) await fs.create(slot(index), artifacts.get(entry.path)!, 'pair');
   await fs.verify();

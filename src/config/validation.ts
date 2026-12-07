@@ -3,11 +3,13 @@ import { join } from 'node:path';
 import Ajv2020 from 'ajv/dist/2020';
 import { InfrastructureError } from '../infrastructure/errors';
 import { parseYaml, canonicalJson } from '../infrastructure/yaml';
+import { OperationBudget } from '../resources/budget';
 import { validateGlob, DEVELOPMENT_CATEGORIES } from '../infrastructure/scope';
 import type { HarnessConfig, HarnessConfigInput } from './types';
 
 // The schema is a shipped package asset, located relative to the compiled module.
-const schema = parseYaml(readFileSync(join(__dirname, '..', '..', 'schemas', 'harness-config.schema.yaml'), 'utf8'));
+const schema = parseYaml(readFileSync(join(__dirname, '..', '..', 'schemas', 'harness-config.schema.yaml'), 'utf8'),
+  {artifact:'schema_asset', budget:new OperationBudget('artifact.parse')});
 const validate = new Ajv2020({ strict: true, allErrors: true, coerceTypes: false, removeAdditional: false, useDefaults: false }).compile<HarnessConfigInput>(schema as object);
 
 export function validateConfig(input: unknown): HarnessConfig {

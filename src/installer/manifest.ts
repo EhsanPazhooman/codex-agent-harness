@@ -4,6 +4,7 @@ import { InfrastructureError } from '../infrastructure/errors';
 import { hashBytes } from '../infrastructure/hashing';
 import { normalizeRelative } from '../infrastructure/paths';
 import { parseYaml, serializeYaml, YAML_MAX_BYTES } from '../infrastructure/yaml';
+import { OperationBudget } from '../resources/budget';
 import { capture } from '../sync/intake';
 import { guardUpgradeMarker } from '../sync/observation';
 import { schemaRegistry } from '../validation/registry';
@@ -51,7 +52,8 @@ export function parseManifest(input: string | Uint8Array): Manifest {
   }
   if (typeof input === 'string' && !isWellFormedText(input)) return invalid();
   let data;
-  try { data = parseYaml(typeof input === 'string' ? input : decodeUtf8(input)); }
+  try { data = parseYaml(typeof input === 'string' ? input : decodeUtf8(input),
+    {artifact:'installation_metadata', budget:new OperationBudget('artifact.parse')}); }
   catch (error) {
     if (error instanceof InfrastructureError && error.code === 'YAML_LIMIT') throw error;
     return invalid();
@@ -63,7 +65,7 @@ const typedArrayByteLength = Object.getOwnPropertyDescriptor(Object.getPrototype
 
 export function serializeManifest(input: unknown): string {
   const manifest = validateManifest(input);
-  const output = serializeYaml(manifest);
+  const output = serializeYaml(manifest,{artifact:'installation_metadata', budget:new OperationBudget('artifact.serialize')});
   if (JSON.stringify(parseManifest(output)) !== JSON.stringify(manifest)) return invalid();
   return output;
 }

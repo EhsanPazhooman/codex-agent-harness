@@ -9,7 +9,8 @@ import { QueryBudget } from '../context/budget';
 import { ownedEvidencePlan } from '../evidence/verification';
 import { ownedKnowledge, prepareOwnedObservations, type NodeIndex } from '../graph/nodes';
 import { hashBytes } from '../infrastructure/hashing';
-import { canonicalJson, serializeYaml } from '../infrastructure/yaml';
+import { canonicalJson, serializeYaml, serializePublishedYaml } from '../infrastructure/yaml';
+import { OperationBudget } from '../resources/budget';
 import { createKnowledgeIndex, indexedRecordEvidence, type LocatedRecord } from '../knowledge/index';
 import { validateRequirementChange, type ChangeDecision, type DecisionKind, type Requirement } from '../knowledge/lifecycle';
 import type { SourceComparison } from '../source/comparison';
@@ -19,7 +20,7 @@ import { validateKnowledgeRecordType } from '../validation/validator';
 import { verifyManagedArtifacts } from './bootstrap-transaction';
 import { guardPrototypes, invalid, limit } from './intake';
 import { uncertain } from './observation';
-import { INVENTORY, SNAPSHOT, recordLeaf } from './paths';
+import { INVENTORY, SNAPSHOT, managedArtifact, recordLeaf } from './paths';
 
 export type ManagedImage = ReturnType<typeof verifyManagedArtifacts>;
 export const STRUCTURAL = '.harness/source-graph.yaml';
@@ -283,11 +284,13 @@ export function proposedBytes(oldBytes: ReadonlyMap<string, Buffer>, old: Manage
   prior.set(SEMANTIC, old.semantic); prior.set(STRUCTURAL, old.structural); prior.set(INVENTORY, old.inventory);
   prior.set(COVERAGE, old.coverage); prior.set(SNAPSHOT, old.snapshot);
   const bytes = new Map<string, Buffer>();
+  const publicationBudget = new OperationBudget('artifact.publish');
   let total = 0;
   for (const [path, document] of docs) {
     recordLeaf(path);
     const original = oldBytes.get(path);
-    const result = original && isDeepStrictEqual(canonicalJson(prior.get(path)), canonicalJson(document)) ? original : yamlBytes(document);
+    const result = original && isDeepStrictEqual(canonicalJson(prior.get(path)), canonicalJson(document)) ? original :
+      Buffer.from(serializePublishedYaml(document, managedArtifact(path), publicationBudget));
     if ((total += result.length) > IMAGE_LIMIT) return limit('Proposed image bytes.');
     bytes.set(path, result);
   }

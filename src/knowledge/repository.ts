@@ -8,11 +8,13 @@ import { parseYaml } from '../infrastructure/yaml';
 import { PersistenceLimitError, validateKnowledgeRecordType } from '../validation/validator';
 import { createKnowledgeIndex, type KnowledgeIndex, type LocatedRecord } from './index';
 import { InfrastructureError } from '../infrastructure/errors';
+import { OperationBudget } from '../resources/budget';
+import { resourceRegistry } from '../resources/policy';
 
-export const KNOWLEDGE_MAX_ENTRIES = 2000;
-export const KNOWLEDGE_MAX_RECORDS = 1000;
-export const KNOWLEDGE_MAX_BYTES = 16 * 1024 * 1024;
-export const KNOWLEDGE_MAX_PATH_ENTRIES = 250000;
+export const KNOWLEDGE_MAX_ENTRIES = resourceRegistry['knowledge.directory_entries'].legacy;
+export const KNOWLEDGE_MAX_RECORDS = resourceRegistry['knowledge.records'].legacy;
+export const KNOWLEDGE_MAX_BYTES = resourceRegistry['knowledge.raw_bytes'].legacy;
+export const KNOWLEDGE_MAX_PATH_ENTRIES = resourceRegistry['knowledge.path_visits'].legacy;
 const dirs: Readonly<Record<string, RecordType>> = Object.freeze({architecture:'architecture',capabilities:'capability',features:'feature',requirements:'requirement',decisions:'decision',apis:'api','database/entities':'entity','database/tables':'database_table','database/mappings':'database_mapping','database/migrations':'migration','database/procedures':'procedure'});
 const secret = /^(?:\.env.*|\.npmrc|\.netrc|\.pypirc|credentials(?:\..*)?|id_(?:rsa|dsa|ecdsa|ed25519)(?:\..*)?|.*\.(?:pem|key|p12|pfx))$/i;
 type Identity = {dev:number; ino:number; mtimeMs:number};
@@ -25,8 +27,9 @@ const cmp = (a:string,b:string) => a < b ? -1 : a > b ? 1 : 0;
 
 /** Fixed-layout read-only load. No partial index is returned on any uncertainty. */
 export async function loadKnowledgeRepository(callerRoot: ProjectRoot, hooks: KnowledgeLoadHooks = {}): Promise<KnowledgeLoadResult> {
- let inspected = 0, pathEntries = 0, bytes = 0;
- const countPathEntry = () => { if (++pathEntries > KNOWLEDGE_MAX_PATH_ENTRIES) throw new InfrastructureError('DIRECTORY_LIMIT','Directory inspection limit exceeded.'); };
+ const budget = new OperationBudget('knowledge.load');
+ let bytes = 0;
+ const countPathEntry = () => budget.charge('knowledge.path_visits', 1, 'DIRECTORY_LIMIT', 'Directory inspection limit exceeded.');
  try {
   if (!callerRoot) return stop('inaccessible','root');
   const captured = callerRoot.canonical;
@@ -51,7 +54,8 @@ export async function loadKnowledgeRepository(callerRoot: ProjectRoot, hooks: Kn
    await checkAll(); const absolute = identity ? await resolveRelative(root,identity,false,KNOWLEDGE_MAX_ENTRIES,countPathEntry) : root.canonical;
    const names:string[] = []; const dir = await fs.opendir(absolute,{encoding:'buffer'} as any);
    for await (const entry of dir) {
-    if (++inspected > KNOWLEDGE_MAX_ENTRIES) return stop('limit','entries');
+    try { budget.charge('knowledge.directory_entries', 1, 'DIRECTORY_LIMIT', 'Directory inspection limit exceeded.'); }
+    catch { return stop('limit','entries'); }
     const raw = entry.name as unknown as Buffer;
     let name:string; try { name = new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(raw); } catch { return stop('invalid','unsafe_name'); }
     if (!Buffer.from(name,'utf8').equals(raw) || !isWellFormedText(name)) return stop('invalid','unsafe_name');
@@ -118,12 +122,17 @@ export async function loadKnowledgeRepository(callerRoot: ProjectRoot, hooks: Kn
    if (!before.isFile() || before.isSymbolicLink()) return stop('invalid','unsafe_file');
    if (before.size > MAX_FILE_BYTES || before.size > KNOWLEDGE_MAX_BYTES-bytes) return stop('limit','bytes');
    await hooks.beforeRead?.(c.identity); await checkUpgrade(); await checkAll();
-   const data=await readBytes(root,c.identity,{kind:'managed'},Math.min(MAX_FILE_BYTES,KNOWLEDGE_MAX_BYTES-bytes),KNOWLEDGE_MAX_ENTRIES,countPathEntry,{dev:before.dev,ino:before.ino}); bytes+=data.length;
+   const data=await readBytes(root,c.identity,{kind:'managed'},Math.min(MAX_FILE_BYTES,KNOWLEDGE_MAX_BYTES-bytes),KNOWLEDGE_MAX_ENTRIES,countPathEntry,{dev:before.dev,ino:before.ino});
+   budget.charge('knowledge.raw_bytes', data.length, 'FILE_TOO_LARGE', 'Knowledge collection exceeds its raw byte limit.');
+   bytes+=data.length;
    const after=await fs.lstat(file); await checkAll();
    if (!after.isFile() || before.dev!==after.dev || before.ino!==after.ino || before.size!==after.size || before.mtimeMs!==after.mtimeMs || before.ctimeMs!==after.ctimeMs) return stop('inaccessible','file_changed');
    observed.set(c.identity,{dev:after.dev,ino:after.ino,size:after.size,mtimeMs:after.mtimeMs,ctimeMs:after.ctimeMs});
    let text:string; try { text=new TextDecoder('utf-8',{fatal:true}).decode(data); } catch { return stop('invalid','invalid_utf8'); }
-   let record; try { record=validateKnowledgeRecordType(c.type,parseYaml(text)); } catch (e) { if (e instanceof InfrastructureError && e.code === 'YAML_LIMIT') return stop('limit','yaml'); return stop('invalid','record'); }
+   let record; try {
+    record=validateKnowledgeRecordType(c.type,parseYaml(text,{artifact:'knowledge_record', budget:budget.child('artifact.parse')}),
+     budget.child('artifact.validate'));
+   } catch (e) { if (e instanceof InfrastructureError && e.code === 'YAML_LIMIT') return stop('limit','yaml'); return stop('invalid','record'); }
    records.push({path:c.identity,record});
   }
   await hooks.beforeFinish?.(); await checkUpgrade(); await checkAll();
@@ -133,7 +142,7 @@ export async function loadKnowledgeRepository(callerRoot: ProjectRoot, hooks: Kn
   }
   await checkAll();
   let index: KnowledgeIndex;
-  try { index=createKnowledgeIndex(records); } catch (e) { if (e instanceof PersistenceLimitError || (e instanceof InfrastructureError && e.code === 'KNOWLEDGE_LIMIT')) return stop('limit','structured_data'); return stop('invalid','duplicate_or_invalid'); }
+  try { index=createKnowledgeIndex(records,budget.child('knowledge.index')); } catch (e) { if (e instanceof PersistenceLimitError || (e instanceof InfrastructureError && e.code === 'KNOWLEDGE_LIMIT')) return stop('limit','structured_data'); return stop('invalid','duplicate_or_invalid'); }
   await checkAll();
   await checkUpgrade();
   return {status:'loaded',index};

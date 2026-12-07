@@ -1,4 +1,4 @@
-﻿import { canonicalJson, serializeYaml } from '../infrastructure/yaml';
+﻿import { canonicalJson, parseYaml, serializeYaml, type ArtifactCodec } from '../infrastructure/yaml';
 import { normalizeRelative } from '../infrastructure/paths';
 import { InfrastructureError } from '../infrastructure/errors';
 import { isWellFormedText } from '../contracts/identities';
@@ -9,15 +9,25 @@ import { classifySource } from './classification';
 import { isBinary, sourceDecision } from '../infrastructure/scope';
 import { MAX_FILE_BYTES } from '../infrastructure/filesystem';
 import { compareIssues } from './issue-order';
+import { OperationBudget } from '../resources/budget';
+import { resourceFailure, ResourceLimitError } from '../resources/policy';
 
-function invalid(): never { throw new InfrastructureError('INVALID_CONTRACT', 'Source inventory validation failed.'); }
+function invalid(error?: unknown): never { throw resourceFailure(error, 'INVALID_CONTRACT', 'Source inventory validation failed.'); }
 function pathCheck(path: string): void { if (!isWellFormedText(path)) invalid(); try { normalizeRelative(path); } catch { invalid(); } }
 /** Validates a copy; this checks contract consistency, not current filesystem truth. */
-export function validateSourceInventory(input: unknown): SourceInventory {
+export function validateSourceInventory(input: unknown, budget = new OperationBudget('artifact.validate')): SourceInventory {
+  const codec = {artifact: 'inventory', budget} as const;
   let value: unknown;
-  try { value = canonicalJson(input); } catch { return invalid(); }
+  try { value = canonicalJson(input, codec); }
+  catch (error) {
+    if (budget.policy.laboratory && error instanceof ResourceLimitError) throw error;
+    return invalid(error);
+  }
+  return validateInventoryData(value, codec);
+}
+function validateInventoryData(value: unknown, codec: ArtifactCodec): SourceInventory {
   if (value && typeof value === 'object' && 'schema_version' in value && typeof value.schema_version === 'number' && value.schema_version !== 1) throw new InfrastructureError('UNSUPPORTED_SCHEMA_VERSION', 'Unsupported schema version.');
-  if (!schemaRegistry().validateSchemaOnly('source-inventory', value)) return invalid();
+  if (!schemaRegistry().validateSchemaOnly('source-inventory', value, codec)) return invalid();
   const data = value as SourceInventory;
   try {
     const effective = canonicalSourceScope(data.scope);
@@ -48,13 +58,21 @@ export function validateSourceInventory(input: unknown): SourceInventory {
   } catch (e) { if (e instanceof InfrastructureError && e.code === 'INVALID_CONTRACT') throw e; return invalid(); }
   return data;
 }
-export function validateSourceInventoryForPersistence(input: unknown): SourceInventory {
-  let value: SourceInventory;
-  try { value = validateSourceInventory(input); } catch (e) {
-    // The JSON boundary itself has a structural limit. Preserve other contract failures.
-    try { canonicalJson(input); } catch { throw new InfrastructureError('NOT_PERSISTABLE', 'Inventory exceeds persistent structured-data limits or is unsupported.'); }
-    throw e;
+export function validateSourceInventoryForPersistence(input: unknown, budget = new OperationBudget('artifact.validate')): SourceInventory {
+  const codec = {artifact: 'inventory', budget} as const;
+  let value: unknown;
+  try { value = canonicalJson(input, codec); }
+  catch (error) {
+    if (budget.policy.laboratory && !(error instanceof ResourceLimitError)) return invalid(error);
+    throw resourceFailure(error, 'NOT_PERSISTABLE', 'Inventory exceeds persistent structured-data limits or is unsupported.');
   }
-  try { serializeYaml(value); } catch { throw new InfrastructureError('NOT_PERSISTABLE', 'Inventory exceeds persistent YAML limits.'); }
-  return value;
+  const inventory = validateInventoryData(value, codec);
+  try { serializeYaml(inventory, {...codec, budget: budget.child('artifact.serialize')}); }
+  catch (error) { throw resourceFailure(error, 'NOT_PERSISTABLE', 'Inventory exceeds persistent YAML limits.'); }
+  return inventory;
+}
+
+export function parseSourceInventoryArtifact(text: string, budget = new OperationBudget('artifact.parse')): SourceInventory {
+  const codec = {artifact: 'inventory', budget} as const;
+  return validateInventoryData(parseYaml(text, codec), {...codec, budget: budget.child('artifact.validate')});
 }

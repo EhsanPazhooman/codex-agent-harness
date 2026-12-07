@@ -1,5 +1,6 @@
 import { normalizeRelative } from '../infrastructure/paths';
 import { invalid } from './intake';
+import type { YamlArtifact } from '../resources/policy';
 
 export const HARNESS = '.harness';
 export const LOCK = HARNESS + '/sync-state.lock.yaml';
@@ -10,6 +11,24 @@ export const UPGRADE_STAGING = HARNESS + '/' + UPGRADE_MARKER;
 export const PLAN = STAGING + '/recovery-plan.yaml';
 export const SNAPSHOT = '.harness/source-snapshot.yaml';
 export const INVENTORY = '.harness/source-inventory.yaml';
+/** Storage classification only. Callers independently authorize and verify the full path. */
+export function managedArtifact(path: string): YamlArtifact {
+  switch (path) {
+    case INVENTORY: return 'inventory';
+    case SNAPSHOT: return 'snapshot';
+    case '.harness/source-graph.yaml': return 'structural_graph';
+    case 'project-knowledge/graph/relationships.yaml': return 'semantic_graph';
+    case '.harness/index.yaml': return 'knowledge_index';
+    case '.harness/manifest.yaml': return 'installation_metadata';
+    case 'harness.yaml': return 'configuration';
+    case PLAN: return 'recovery_metadata';
+    case LOCK:
+    case STATE:
+    case '.harness/sync-state.recovery.lock.yaml':
+    case STAGING + '/state-next.yaml': return 'transaction_metadata';
+    default: return path.startsWith('project-knowledge/') ? 'knowledge_record' : 'yaml';
+  }
+}
 export const REQUIRED_OUTPUTS = [
   'project-knowledge/global.yaml', 'project-knowledge/graph/relationships.yaml',
   '.harness/source-graph.yaml', INVENTORY, '.harness/coverage.yaml', SNAPSHOT,

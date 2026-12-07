@@ -1,7 +1,7 @@
 
 import { InfrastructureError } from '../infrastructure/errors';
 import type { ProjectRoot } from '../infrastructure/paths';
-import { serializeYaml } from '../infrastructure/yaml';
+import { serializePublishedYaml } from '../infrastructure/yaml';
 import { createKnowledgeIndex } from '../knowledge';
 import { incrementalFramework, incrementalTargets, originalImages, verifyOriginals } from './incremental-layout';
 import { checkLock } from './journal';
@@ -34,7 +34,7 @@ export async function publishIndexUnderLease(root: ProjectRoot, lock: SyncLock) 
     return {id:record.id,type:record.type,path};
   });
   const doc = {schema_version:1,kind:'derived_knowledge_index',basis:'stored_model',input_fingerprint:inputFingerprint,records};
-  const bytes = Buffer.from(serializeYaml(doc));
+  const bytes = Buffer.from(serializePublishedYaml(doc, 'knowledge_index'));
   const sha256 = files.budget.hash(bytes);
   const changed = !originalIndex || !(await files.read(INDEX)).equals(bytes);
 

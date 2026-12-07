@@ -1,0 +1,81 @@
+import { InfrastructureError } from '../infrastructure/errors';
+import {
+  assertEffectivePolicy, resourceRegistry, ResourceLimitError, resolveEffectivePolicy,
+  type EffectivePolicy, type MutationState, type ResourceDiagnostic, type ResourceId, type ResourceOperation,
+} from './policy';
+
+type Usage = {used: number; peak: number};
+type Accuracy = ResourceDiagnostic['accuracy'];
+const invalidUsage = (): never => { throw new InfrastructureError('INVALID_LIMIT', 'Invalid resource accounting request.'); };
+const remediation = 'Review the effective resource policy and supported capacity for this operation.';
+
+/** Children change diagnostic scope and share the ledger for the lifetime of the operation. */
+export class OperationBudget {
+  #usage = new Map<ResourceId, Usage>();
+  constructor(readonly operation: ResourceOperation, readonly policy: EffectivePolicy = resolveEffectivePolicy(),
+    readonly mutationState: MutationState = 'none') {
+    assertEffectivePolicy(policy);
+    if (!['artifact.validate', 'artifact.parse', 'artifact.serialize', 'artifact.publish', 'knowledge.index',
+      'knowledge.load', 'transaction.io', 'storage.experiment'].includes(operation) ||
+      !['none', 'rolled_back', 'committed', 'recovery_required', 'unknown'].includes(mutationState)) invalidUsage();
+    Object.freeze(this);
+  }
+
+  child(operation: ResourceOperation): OperationBudget {
+    const child = new OperationBudget(operation, this.policy, this.mutationState);
+    child.#usage = this.#usage;
+    return child;
+  }
+
+  limit(id: ResourceId): number {
+    if (!Object.hasOwn(resourceRegistry, id)) return invalidUsage();
+    return this.policy.limits[id];
+  }
+
+  check(id: ResourceId, observed: number, accuracy: Accuracy, code: string, message: string): void {
+    if (resourceRegistry[id]?.enforcement !== 'artifact' || !Number.isSafeInteger(observed) || observed < 0) return invalidUsage();
+    if (observed > this.limit(id)) this.#refuse(id, observed, accuracy, code, message);
+  }
+
+  charge(id: ResourceId, amount: number, code: string, message: string): void {
+    if (resourceRegistry[id]?.enforcement !== 'cumulative') return invalidUsage();
+    this.#admit(id, amount, code, message);
+  }
+
+  reserve(id: ResourceId, amount: number, code: string, message: string): () => void {
+    if (resourceRegistry[id]?.enforcement !== 'retained') return invalidUsage();
+    const usage = this.#admit(id, amount, code, message);
+    let active = true;
+    return () => {
+      if (active) {
+        usage.used -= amount;
+        active = false;
+      }
+    };
+  }
+
+  usage(id: ResourceId): Readonly<Usage> {
+    this.limit(id);
+    return Object.freeze({...this.#usage.get(id) ?? {used: 0, peak: 0}});
+  }
+
+  #admit(id: ResourceId, amount: number, code: string, message: string): Usage {
+    if (!Number.isSafeInteger(amount) || amount < 0) return invalidUsage();
+    const usage = this.#usage.get(id) ?? {used: 0, peak: 0};
+    if (amount > this.limit(id) - usage.used) {
+      const exact = amount <= Number.MAX_SAFE_INTEGER - usage.used;
+      this.#refuse(id, exact ? usage.used + amount : Number.MAX_SAFE_INTEGER, exact ? 'exact' : 'lower_bound', code, message);
+    }
+    usage.used += amount;
+    usage.peak = Math.max(usage.peak, usage.used);
+    this.#usage.set(id, usage);
+    return usage;
+  }
+
+  #refuse(id: ResourceId, observed: number, accuracy: Accuracy, code: string, message: string): never {
+    const {unit, subsystem} = resourceRegistry[id];
+    throw new ResourceLimitError(code, message, Object.freeze({id, subsystem, operation: this.operation,
+      limit: this.limit(id), observed, unit, accuracy, remediation, policyIdentity: this.policy.identity,
+      mutationState: this.mutationState}));
+  }
+}
