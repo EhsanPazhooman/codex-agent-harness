@@ -16,7 +16,7 @@ export class OperationBudget {
     readonly mutationState: MutationState = 'none') {
     assertEffectivePolicy(policy);
     if (!['artifact.validate', 'artifact.parse', 'artifact.serialize', 'artifact.publish', 'knowledge.index',
-      'knowledge.load', 'transaction.io', 'storage.experiment'].includes(operation) ||
+      'knowledge.load', 'transaction.io', 'storage.experiment', 'analysis.structure', 'analysis.resolve', 'analysis.graph'].includes(operation) ||
       !['none', 'rolled_back', 'committed', 'recovery_required', 'unknown'].includes(mutationState)) invalidUsage();
     Object.freeze(this);
   }

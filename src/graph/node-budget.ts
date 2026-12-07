@@ -1,15 +1,11 @@
-﻿import { InfrastructureError } from '../infrastructure/errors';
+import { OperationBudget } from '../resources/budget';
 
 /** Internal logical identity budget. Caller validates identity and uniqueness separately. */
 export class NodeBudget {
- private count = 0;
- private bytes = 0;
+ constructor(private readonly operation = new OperationBudget('analysis.graph')) {}
  charge(id: string): void {
-  const bytes = Buffer.byteLength(id, 'utf8');
-  if (this.count >= 10000 || bytes > 1048576 - this.bytes) {
-   throw new InfrastructureError('GRAPH_LIMIT', 'Graph node input exceeds its resource limit.');
-  }
-  this.count++;
-  this.bytes += bytes;
+  const message = 'Graph node input exceeds its resource limit.';
+  this.operation.charge('graph.nodes', 1, 'GRAPH_LIMIT', message);
+  this.operation.charge('graph.node_identity_bytes', Buffer.byteLength(id, 'utf8'), 'GRAPH_LIMIT', message);
  }
 }

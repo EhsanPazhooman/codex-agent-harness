@@ -2,11 +2,13 @@
 import { TestRecognition } from './test-recognition';
 import { InfrastructureError } from '../infrastructure/errors';
 import type { OccurrenceKind, Unresolved } from './types';
+import { chargeAnalysis } from './work-budget';
+import type { OperationBudget } from '../resources/budget';
 
-export interface Budget { ast:number; occurrences:number; symbols:number; diagnostics:number; testBindings?:number; testCalls?:number; testFactBytes?:number; pendingTestBindings?:number; pendingTestCalls?:number }
+export interface Budget { operation?:OperationBudget; ast:number; occurrences:number; symbols:number; diagnostics:number; testBindings?:number; testCalls?:number; testFactBytes?:number; pendingTestBindings?:number; pendingTestCalls?:number }
 export interface PrivateOccurrence { path:string; hash:string; kind:OccurrenceKind; position:number; specifier?:string }
 export function limit():never { throw new InfrastructureError('ANALYZER_LIMIT','Analyzer resource limit exceeded.'); }
-function diagnostic(b:Budget, output:Unresolved[], item:Unresolved):void { if (++b.diagnostics > 1000) limit(); output.push(item); }
+function diagnostic(b:Budget, output:Unresolved[], item:Unresolved):void { b.diagnostics=chargeAnalysis('analysis.diagnostics',b.diagnostics,1,b.operation); output.push(item); }
 export function kindFor(path:string):ts.ScriptKind {
  const ext=path.slice(path.lastIndexOf('.')).toLowerCase();
  return ext === '.jsx' ? ts.ScriptKind.JSX : ext === '.tsx' ? ts.ScriptKind.TSX : ['.ts','.mts','.cts'].includes(ext) ? ts.ScriptKind.TS : ts.ScriptKind.JS;
@@ -37,13 +39,13 @@ export function parseStructure(path:string,hash:string,text:string,b:Budget,rema
   entry.positions.push(pos); return entry;
  }
  function occurrence(kind:OccurrenceKind,node:ts.Node,target:ts.Expression | undefined):void {
-  if (++b.occurrences > 2000) limit();
+  b.occurrences=chargeAnalysis('analysis.occurrences',b.occurrences,1,b.operation);
   const position=node.getStart(source)+(options?.offset ?? 0); const literal=target && ts.isStringLiteral(target) ? target.text : undefined;
   occurrences.push({path,hash,kind,position,...(literal === undefined ? {} : {specifier:literal})});
   diagnostic(b,unresolved,{path,kind,position,reason:literal === undefined ? 'nonliteral_target' : kind === 'require_candidate' ? 'shadowable_require_not_attempted' : 'resolution_not_attempted'});
  }
  type Work={node:ts.Node; depth:number; qualification:Candidate|null; declarations:boolean};
- if (++b.ast > 250000) limit();
+ b.ast=chargeAnalysis('analysis.ast_nodes',b.ast,1,b.operation);
  const stack:Work[]=[{node:source,depth:0,qualification:null,declarations:true}];
  while(stack.length) {
   const {node,depth,qualification,declarations}=stack.pop()!;
@@ -67,7 +69,7 @@ export function parseStructure(path:string,hash:string,text:string,b:Budget,rema
   } else if (declarations && ts.isVariableDeclaration(node)) add(node.name,qualification,node.getStart(source)+(options?.offset ?? 0));
   else if (declarations && (ts.isMethodDeclaration(node)||ts.isPropertyDeclaration(node)||ts.isGetAccessorDeclaration(node)||ts.isSetAccessorDeclaration(node))) add(node.name,qualification,node.getStart(source)+(options?.offset ?? 0));
   else if (ts.isSourceFile(node)||ts.isModuleBlock(node)||ts.isVariableStatement(node)||ts.isVariableDeclarationList(node)) childDeclarations=declarations;
-  const children:ts.Node[]=[]; ts.forEachChild(node,child=>{if (++b.ast > 250000 || depth+1 > 128) limit(); children.push(child);});
+  const children:ts.Node[]=[]; ts.forEachChild(node,child=>{b.ast=chargeAnalysis('analysis.ast_nodes',b.ast,1,b.operation);if(depth+1>128)limit(); children.push(child);});
   for(let i=children.length-1;i>=0;i--) stack.push({node:children[i],depth:depth+1,qualification:childQual,declarations:childDeclarations});
  }
  const finalize=()=>{
@@ -75,7 +77,7 @@ export function parseStructure(path:string,hash:string,text:string,b:Budget,rema
  // Resolve all ambiguous occurrences before accounting or materializing success identities.
  for(const entry of ordered) {
   if(entry.positions.length!==1) { for(const position of entry.positions) diagnostic(b,unresolved,{path,reason:'ambiguous_declaration',position}); continue; }
-  if (++b.symbols > 1000) limit();
+  b.symbols=chargeAnalysis('analysis.symbols',b.symbols,1,b.operation);
   admitted.push(entry);
  }
  const base=Buffer.byteLength(`SYM:${path.replace(/%/g,'%25').replace(/#/g,'%23')}#`,'utf8');

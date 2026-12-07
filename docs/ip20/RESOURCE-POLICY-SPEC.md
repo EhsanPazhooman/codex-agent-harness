@@ -81,3 +81,31 @@ Retain the existing machine envelope, exit behavior and compatible error `code` 
 ```
 
 `accuracy` is `exact` or `lower_bound` for a confirmed resource refusal. Include the effective policy identity and operation phase where useful. Use a configured effective limit for the named resource. Where a user override is out of contract, distinguish its validation error from operation consumption. Mutation state can be `none`, `rolled_back`, `committed`, `recovery_required` or `unknown`, with an explicit lease/staging state when relevant and known. Deduplicate diagnostic summaries under a bounded collection policy. Recovery advice must be conditional and preserve independent inspection, exact approval fingerprint and confirmation of quiescence. Remedies for a legitimate project should address the violated resource or capacity profile without artificially narrowing scope.
+
+### IP-20-C analyzer accounting
+
+The implementation records the existing Legacy analyzer ceilings in src/resources/policy.ts: eligible files, aggregate source bytes, directory entries, AST nodes, symbols, occurrences, diagnostics, output bytes, import edges, resolver callbacks and Vue SFC work. Analyzer consumers read these registered Legacy values. This centralization does not raise admission limits or create a permissive laboratory profile. Project scale still depends on the coupled parser, graph, node-index and persistent artifact gates; those limits require joint capacity evidence before any expansion.
+
+
+### IP-20-C-R01 laboratory analyzer and graph admission
+
+The explicit library laboratory entry shares one OperationBudget across guarded discovery, inventory admission, mixed TypeScript and Vue analysis, test recognition, global import resolution, node construction, graph validation and merge. The laboratory policy sets workload-specific capacity through explicit overrides. It cannot be selected in project configuration. Cumulative charges include source reads, parser and resolver work, separately measured discovery reads, structured validation passes and repeated node-index builds. Resource diagnostics carry the phase, effective policy identity and mutation state.
+
+Laboratory graph admission validates the same inventory and GraphDocument contracts, endpoints, relation rules and origins in memory. It applies the relevant artifact shape and logical-byte limits and the graph-specific cumulative limits. The persistent YAML encode and readback controls continue to apply on the existing storage and production paths. The laboratory path has no writer and retains the explicit publication refusal. [Implementation report](IP-20-C-R01-IMPLEMENTATION-REPORT.md)
+
+
+### IP-20-C-R01 closure directory accounting
+
+Finite Legacy resolution invokes the entry callback once per returned entry, including the entry that crosses the caller's directory limit. Cached observations do not change these callback totals. The separate laboratory cache is enabled explicitly with a laboratory OperationBudget and discovery or analysis phase.
+
+| Resource | Charge point | Laboratory ceiling |
+| --- | --- | ---: |
+| `directory.entries` | Physical cardinality of one listing, including invalid raw names. A cached hit also checks the caller's finite limit against the observed count. | 120,000 |
+| `discovery.directory_entries` | Each entry yielded by bounded discovery enumeration, including misses during hashing and fresh absence checks. | 1,600,000 |
+| `analysis.directory_entries` | Each entry yielded by a bounded analyzer or configuration lookup miss. | 1,600,000 |
+| `work.directory_lookups` | Each path component considered, before probing the cache or filesystem. Cold and warm paths share the operation counter. | 16,000,000 |
+| `retained.directory_listings` | Simultaneously retained directory listings, including empty listings. | 120,000 |
+| `retained.directory_entries` | Simultaneously retained name rows. Rejected raw names contribute to cardinality and enumeration but are not stored. | 240,000 |
+| `retained.directory_name_bytes` | UTF-8 bytes of retained directory identities, exact names and folded keys. Folded collisions are conservatively charged per name. | 64 MiB |
+
+Laboratory enumeration uses bounded native batches and admits yielded entries before retaining their names. Cardinality refusals during enumeration report a lower bound. Cache hits verify directory identity and timestamps, then use an exact and case-folded name check. Resolve callbacks on an explicitly metered cache count physically yielded entries, while lookup work is charged separately. Retained reservations are acquired before building the index and released on staleness, replacement, failed reservation or phase exit. Discovery and analysis caches have separate lifetimes and share the ledger. Legacy policy identity and persistent formats remain unchanged.

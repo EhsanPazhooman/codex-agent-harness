@@ -51,9 +51,9 @@ export function validateGraphEdge(input: unknown, origin?: Origin): GraphEdge { 
 export function graphArtifact(origin?: Origin): 'structural_graph' | 'semantic_graph' {
  return origin === 'structural_analysis' ? 'structural_graph' : 'semantic_graph';
 }
-export function validateGraphDocument(input: unknown, origin?: Origin, budget = new OperationBudget('artifact.validate')): GraphDocument {
+export function validateGraphDocument(input: unknown, origin?: Origin, budget = new OperationBudget('artifact.validate'), storageOrigin = origin): GraphDocument {
  if (origin !== undefined && origin !== 'structural_analysis' && origin !== 'semantic_review') return invalid();
- const codec = {artifact: graphArtifact(origin), budget};
+ const codec = {artifact: graphArtifact(storageOrigin), budget};
  return validateGraphData(capture(input, codec), origin, codec);
 }
 function validateGraphData(data: unknown, origin: Origin | undefined, codec: ArtifactCodec): GraphDocument {

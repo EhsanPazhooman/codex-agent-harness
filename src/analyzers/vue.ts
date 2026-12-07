@@ -1,27 +1,28 @@
-﻿import { parse, parseCache, type SFCScriptBlock } from '@vue/compiler-sfc';
+import { parse, parseCache, type SFCScriptBlock } from '@vue/compiler-sfc';
 import * as ts from 'typescript';
 import { InfrastructureError } from '../infrastructure/errors';
-import { limit, parseStructure, type Budget, type PrivateOccurrence } from './typescript';
+import { parseStructure, type Budget, type PrivateOccurrence } from './typescript';
+import { chargeAnalysis } from './work-budget';
 import type { Unresolved } from './types';
 
 export interface SfcBudget { units:number; blocks:number; characters:number }
 /** Synchronous: parser cache may retain source, so no await may occur inside this boundary. */
 export function parseSfc(path:string,hash:string,text:string,budget:Budget,sfc:SfcBudget,remaining:number,recognizeTests=false): {details:string[];testDetails?:string[];unresolved:Unresolved[];occurrences:PrivateOccurrence[];failed:boolean;noScript:boolean} {
- const failure=(reason:string)=>{if(++budget.diagnostics>1000)limit();return {details:[],unresolved:[{path,reason}],occurrences:[],failed:true,noScript:false};};
+ const failure=(reason:string)=>{budget.diagnostics=chargeAnalysis('analysis.diagnostics',budget.diagnostics,1,budget.operation);return {details:[],unresolved:[{path,reason}],occurrences:[],failed:true,noScript:false};};
  parseCache.clear();
  try {
-  sfc.characters+=text.length;if(sfc.characters>16*1024*1024)limit();
+  sfc.characters=chargeAnalysis('analysis.sfc_characters',sfc.characters,text.length,budget.operation);
   let parsed:ReturnType<typeof parse>;
   try {parsed=parse(text,{filename:'synthetic.vue',sourceMap:false,pad:false,ignoreEmpty:false});}
   catch {throw new InfrastructureError('ANALYZER_PARSER','Unable to parse SFC.');}
   const d=parsed.descriptor;
   const unitCount=(d.template?1:0)+(d.script?1:0)+(d.scriptSetup?1:0)+d.styles.length+d.customBlocks.length+parsed.errors.length;
-  sfc.units+=unitCount;if(sfc.units>1000)limit();
+  sfc.units=chargeAnalysis('analysis.sfc_units',sfc.units,unitCount,budget.operation);
   if(parsed.errors.length)return failure('sfc_syntax_error');
   const blocks: Array<{block:SFCScriptBlock;prefix:string;kind:ts.ScriptKind}>=[];
   for(const [block,prefix] of [[d.script,'script'],[d.scriptSetup,'setup']] as const) {
    if(!block)continue;
-   if(++sfc.blocks>1000)limit();
+   sfc.blocks=chargeAnalysis('analysis.sfc_blocks',sfc.blocks,1,budget.operation);
    if(Object.hasOwn(block.attrs,'src'))return failure('external_script');
    const lang=block.lang;
    if(Object.hasOwn(block.attrs,'lang') && (typeof lang!=='string'||!lang))return failure('unsupported_script_language');
@@ -41,7 +42,7 @@ export function parseSfc(path:string,hash:string,text:string,budget:Budget,sfc:S
   }
   const details:string[]=[],testDetails:string[]=[],unresolved:Unresolved[]=[],occurrences:PrivateOccurrence[]=[];
   for(const part of prepared){part.finalize!();details.push(...part.details);testDetails.push(...(part.testDetails??[]));unresolved.push(...part.unresolved);occurrences.push(...part.occurrences);}
-  if(++budget.diagnostics>1000)limit();
+  budget.diagnostics=chargeAnalysis('analysis.diagnostics',budget.diagnostics,1,budget.operation);
   unresolved.push({path,reason:blocks.length?'sfc_semantics_unsupported':'sfc_no_script'});
   return {details,...(recognizeTests?{testDetails}:{}),unresolved,occurrences,failed:false,noScript:blocks.length===0};
  } finally {parseCache.clear();}

@@ -1,10 +1,11 @@
 import { createKnowledgeIndexWithPreflight, type LocatedRecord, type KnowledgeIndex } from '../knowledge/index';
-import { validateSourceInventoryForPersistence } from '../source/state-validation';
+import { validateSourceInventory, validateSourceInventoryForPersistence } from '../source/state-validation';
 import { makeIdentity, parseIdentity } from '../contracts/identities';
 import type { SourceFileObservation, SourceInventory } from '../contracts/source';
 import type { GraphNode } from '../contracts/models';
 import { InfrastructureError } from '../infrastructure/errors';
 import { preflightStructure } from './preflight';
+import { OperationBudget } from '../resources/budget';
 import { NodeBudget } from './node-budget';
 import { canonicalJson, serializeYaml } from '../infrastructure/yaml';
 import type { QueryBudget } from '../context/budget';
@@ -18,6 +19,8 @@ export interface NodeIndex {
   all(): GraphNode[];
   sourceAvailability(id: string): 'available' | 'unavailable' | 'unknown';
 }
+const laboratoryBudgets = new WeakMap<NodeIndex,OperationBudget>();
+export function nodeIndexBudget(index: NodeIndex): OperationBudget | undefined { return laboratoryBudgets.get(index); }
 const trusted = new WeakSet<object>();
 const inventories = new WeakMap<object, SourceInventory>();
 const knowledgeIndexes = new WeakMap<object, KnowledgeIndex>();
@@ -60,34 +63,38 @@ function invalid(): never { throw new InfrastructureError('INVALID_CONTRACT', 'G
 function limit(): never { throw new InfrastructureError('GRAPH_LIMIT', 'Graph node input exceeds its resource limit.'); }
 const cmp = (a: string,b: string): number => a < b ? -1 : a > b ? 1 : 0;
 /** Builds owned node identities from validated records, inventory, and explicit observations. */
-export function buildNodeIndex(records: readonly LocatedRecord[], inventory: unknown, observations: readonly NodeObservation[] = []): NodeIndex {
+export function buildNodeIndex(records: readonly LocatedRecord[], inventory: unknown, observations: readonly NodeObservation[] = [], operation = new OperationBudget('analysis.graph')): NodeIndex {
   if (!Array.isArray(observations) || Object.getPrototypeOf(observations) !== Array.prototype) return invalid();
-  if (observations.length > 1000) return limit();
-  // The shared serializer applies early logical byte, depth, and node limits.
-  try { preflightStructure(observations); serializeYaml(observations); } catch (e) {
-    if (e instanceof InfrastructureError && (e.code === 'YAML_LIMIT' || e.code === 'GRAPH_LIMIT')) return limit();
-    return invalid();
-  }
-  // Inventory validation normally clones before checking bytes; bound it first.
-  try { preflightStructure(inventory); serializeYaml(inventory); } catch (e) {
-    if (e instanceof InfrastructureError && (e.code === 'YAML_LIMIT' || e.code === 'GRAPH_LIMIT')) return limit();
-    return invalid();
+  const lab = operation.policy.laboratory;
+  if (lab) operation.charge('graph.observations',observations.length,'GRAPH_LIMIT','Graph node input exceeds its resource limit.');
+  else if (observations.length > operation.limit('graph.observations')) return limit();
+  if (!lab) {
+    // The shared serializer applies early logical byte, depth, and node limits.
+    try { preflightStructure(observations); serializeYaml(observations); } catch (e) {
+      if (e instanceof InfrastructureError && (e.code === 'YAML_LIMIT' || e.code === 'GRAPH_LIMIT')) return limit();
+      return invalid();
+    }
+    // Inventory validation normally clones before checking bytes; bound it first.
+    try { preflightStructure(inventory); serializeYaml(inventory); } catch (e) {
+      if (e instanceof InfrastructureError && (e.code === 'YAML_LIMIT' || e.code === 'GRAPH_LIMIT')) return limit();
+      return invalid();
+    }
   }
   // The index validates wrappers and charges aggregate serialized bytes incrementally.
-  const knowledge = createKnowledgeIndexWithPreflight(records, record => {
+  const knowledge = createKnowledgeIndexWithPreflight(records, lab ? undefined : record => {
     try { preflightStructure(record, 1024 * 1024); }
     catch (e) {
       if (e instanceof InfrastructureError && e.code === 'YAML_LIMIT') throw new InfrastructureError('NOT_PERSISTABLE', 'Data exceeds persistent YAML limits or cannot be serialized.');
       throw e;
     }
-  });
-  const current = validateSourceInventoryForPersistence(inventory);
-  const data = canonicalJson(observations);
+  }, lab ? operation.child('knowledge.index') : undefined);
+  const current = lab ? validateSourceInventory(inventory,operation) : validateSourceInventoryForPersistence(inventory);
+  const data = canonicalJson(observations,lab ? {artifact:'structural_graph',budget:operation} : undefined);
   if (!Array.isArray(data)) return invalid();
-  if (data.length > 1000) return limit();
+  if (!lab && data.length > operation.limit('graph.observations')) return limit();
   const nodes = new Map<string, GraphNode>();
   const files = new Map<string, { status: string; hash?: string }>();
-  const budget = new NodeBudget();
+  const budget = new NodeBudget(lab ? operation : undefined);
   function add(node: GraphNode): void {
     budget.charge(node.id);
     if (nodes.has(node.id)) throw new InfrastructureError('DUPLICATE_NODE', 'Duplicate graph node identity.');
@@ -115,6 +122,7 @@ export function buildNodeIndex(records: readonly LocatedRecord[], inventory: unk
     all() { return ordered.map(n => ({...n})); },
     sourceAvailability(id: string) { if (typeof id !== 'string') return invalid(); try { if (parseIdentity(id).kind !== 'source_file') return invalid(); } catch { return invalid(); } const f=files.get(id); return !f ? 'unknown' : f.status === 'hashed' ? 'available' : 'unavailable'; }
   });
+  if (lab) laboratoryBudgets.set(api,operation);
   trusted.add(api);
   inventories.set(api,current);
   knowledgeIndexes.set(api,knowledge);

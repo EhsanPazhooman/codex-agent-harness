@@ -1,9 +1,11 @@
-﻿import * as fs from 'node:fs/promises';
+import * as fs from 'node:fs/promises';
+import type { OperationBudget } from '../resources/budget';
+import { ResourceLimitError, type ResourceId } from '../resources/policy';
 import { InfrastructureError } from '../infrastructure/errors';
-import { resolveProjectRoot, resolveRelative, normalizeRelative, matchingCaseEntries, type ProjectRoot } from '../infrastructure/paths';
+import type { Stats } from 'node:fs';
+import { resolveProjectRoot, resolveRelative, normalizeRelative, DirectoryObservationIndex, type ProjectRoot } from '../infrastructure/paths';
 import { isBinary, sourceDecision, type SourceScope } from '../infrastructure/scope';
-import { readBytes } from '../infrastructure/filesystem';
-import { hashBytes } from '../infrastructure/hashing';
+import { hashSourceFile } from '../infrastructure/filesystem';
 import { classifySource } from './classification';
 import { isWellFormedText } from '../contracts/identities';
 import { canonicalSourceScope, sourceScopeFingerprint } from './scope-identity';
@@ -27,24 +29,31 @@ async function rootDirectory(root: ProjectRoot, expected?: {dev: number; ino: nu
   } catch { throw new InfrastructureError('INVALID_PROJECT_ROOT', 'Project root changed or is inaccessible.'); }
 }
 /** Absence is established only by successfully listing a securely resolved parent. */
-async function confirmedMissing(root: ProjectRoot, identity: string, rootIdentity: {dev: number; ino: number}): Promise<boolean> {
+async function confirmedMissing(root: ProjectRoot, identity: string, rootIdentity: {dev: number; ino: number}, directoryIndex?: DirectoryObservationIndex): Promise<boolean> {
   try {
     await rootDirectory(root, rootIdentity);
     const parts = identity.split('/'); const name = parts.pop()!; const parent = parts.join('/');
-    const dir = parent ? await resolveRelative(root, parent) : root.canonical;
-    const stat = await fs.lstat(dir);
+    const dir = parent ? await resolveRelative(root, parent, false, Infinity, undefined, directoryIndex) : root.canonical;
+    const stat = await fs.lstat(dir,{bigint:true});
     if (stat.isSymbolicLink() || !stat.isDirectory()) return false;
+    if (directoryIndex) {
+      const {names} = await directoryIndex.enumerate(dir);
+      const after = await fs.lstat(dir,{bigint:true});
+      if (after.isSymbolicLink() || !after.isDirectory() || stat.dev !== after.dev || stat.ino !== after.ino ||
+          stat.mtimeNs !== after.mtimeNs || stat.ctimeNs !== after.ctimeNs) return false;
+      return !names.includes(name);
+    }
     const entries = await fs.readdir(dir, { encoding: 'buffer' });
     return !entries.some(entry => entry.equals(Buffer.from(name, 'utf8')));
   } catch (error) {
-    if (error instanceof InfrastructureError && error.code === 'INVALID_PROJECT_ROOT') throw error;
+    if (error instanceof ResourceLimitError || (error instanceof InfrastructureError && error.code === 'INVALID_PROJECT_ROOT')) throw error;
     return false;
   } finally {
     await rootDirectory(root, rootIdentity);
   }
 }
 /** Read-only scan. A failed root enumeration is fatal; other gaps are represented. */
-export async function scanSourceInventory(callerRoot: ProjectRoot, inputScope: SourceScope, hooks: InventoryHooks = {}): Promise<SourceInventory> {
+export async function scanSourceInventory(callerRoot: ProjectRoot, inputScope: SourceScope, hooks: InventoryHooks = {}, budget?: OperationBudget): Promise<SourceInventory> {
   if (!callerRoot) throw new InfrastructureError('INVALID_PROJECT_ROOT', 'Invalid project root.');
   const capturedRoot = callerRoot.canonical;
   if (typeof capturedRoot !== 'string') throw new InfrastructureError('INVALID_PROJECT_ROOT', 'Invalid project root.');
@@ -55,6 +64,19 @@ export async function scanSourceInventory(callerRoot: ProjectRoot, inputScope: S
   await rootDirectory(root).catch(() => { throw new InfrastructureError('INVALID_PROJECT_ROOT', 'Project root changed or is inaccessible.'); });
   const rootIdentity = await fs.lstat(root.canonical).catch(() => { throw new InfrastructureError('INVALID_PROJECT_ROOT', 'Project root changed or is inaccessible.'); });
   await rootDirectory(root, rootIdentity);
+  const directoryIndex = new DirectoryObservationIndex(budget?.policy.laboratory ? {budget,phase:'discovery'} : undefined);
+  try {
+    return await scanDirectories(root,scope,rootIdentity,hooks,directoryIndex,budget);
+  } finally {
+    directoryIndex.clear();
+  }
+}
+
+async function scanDirectories(root: ProjectRoot, scope: ReturnType<typeof canonicalSourceScope>, rootIdentity: Stats,
+  hooks: InventoryHooks, directoryIndex: DirectoryObservationIndex, budget?: OperationBudget): Promise<SourceInventory> {
+  const charge = (id: ResourceId, amount: number) => {
+    if (budget?.policy.laboratory) budget.charge(id, amount, 'INVENTORY_LIMIT', 'Laboratory discovery exceeds its resource limit.');
+  };
   const exclusions: ExclusionSummary = { mandatory: 0, development: 0, configured: 0, not_included: 0, binary: 0, unsafe: 0, linked: 0, nonregular: 0 };
   const files: SourceFileObservation[] = []; const issues: DiscoveryIssue[] = [];
   const pending = [''];
@@ -62,27 +84,49 @@ export async function scanSourceInventory(callerRoot: ProjectRoot, inputScope: S
   while (pending.length) {
     const dir = pending.pop()!;
     let names: string[];
+    let parent: {absolute:string;dev:bigint;ino:bigint};
     try {
       await rootDirectory(root, rootIdentity);
-      const absolute = dir ? await resolveRelative(root, dir) : root.canonical;
-      const before = await fs.lstat(absolute);
+      const absolute = dir ? await resolveRelative(root, dir, false, Infinity, undefined, directoryIndex) : root.canonical;
+      const before = await fs.lstat(absolute, {bigint:true});
       if (before.isSymbolicLink() || !before.isDirectory()) throw new InfrastructureError('DIRECTORY_CHANGED', 'Directory changed during traversal.');
       await hooks.beforeEnumerate?.(dir);
       await rootDirectory(root, rootIdentity);
-      const after = await fs.lstat(absolute);
-      if (after.isSymbolicLink() || !after.isDirectory() || before.dev !== after.dev || before.ino !== after.ino) throw new InfrastructureError('DIRECTORY_CHANGED', 'Directory changed during traversal.');
-      const checked = dir ? await resolveRelative(root, dir) : root.canonical;
+      const after = await fs.lstat(absolute, {bigint:true});
+      if (after.isSymbolicLink() || !after.isDirectory() || before.dev !== after.dev || before.ino !== after.ino || before.mtimeNs !== after.mtimeNs || before.ctimeNs !== after.ctimeNs) throw new InfrastructureError('DIRECTORY_CHANGED', 'Directory changed during traversal.');
+      const checked = dir ? await resolveRelative(root, dir, false, Infinity, undefined, directoryIndex) : root.canonical;
       if (checked !== absolute) throw new InfrastructureError('DIRECTORY_CHANGED', 'Directory changed during traversal.');
-      const entries = await fs.readdir(absolute, { encoding: 'buffer' });
-      names = [];
-      for (const entry of entries) { const name = validName(entry); if (name === undefined) { exclusions.unsafe++; issues.push({code:'unsafe_path', ...(dir ? {path:dir} : {})}); } else names.push(name); }
+      let cardinality: number;
+      let unsafe: number;
+      if (directoryIndex.laboratory) {
+        ({names,count:cardinality,invalid:unsafe} = await directoryIndex.enumerate(absolute));
+      } else {
+        const entries = await fs.readdir(absolute, {encoding:'buffer'});
+        cardinality = entries.length;
+        unsafe = 0;
+        names = [];
+        for (const entry of entries) {
+          const name = validName(entry);
+          if (name === undefined) unsafe++;
+          else names.push(name);
+        }
+      }
+      exclusions.unsafe += unsafe;
+      for (let i=0;i<unsafe;i++) issues.push({code:'unsafe_path',...(dir ? {path:dir} : {})});
+      const listed = await fs.lstat(absolute, {bigint:true});
+      if (!listed.isDirectory() || listed.isSymbolicLink() || listed.dev !== after.dev || listed.ino !== after.ino || listed.mtimeNs !== after.mtimeNs || listed.ctimeNs !== after.ctimeNs) throw new InfrastructureError('DIRECTORY_CHANGED', 'Directory changed during traversal.');
+      directoryIndex.remember(dir, listed, names, cardinality);
+      parent={absolute,dev:listed.dev,ino:listed.ino};
       names.sort(compare);
     } catch (error) {
       await rootDirectory(root, rootIdentity);
+      if (error instanceof ResourceLimitError) throw error;
       if (!dir) throw new InfrastructureError('DIRECTORY_READ_FAILURE', 'Unable to enumerate project root.');
       if (error instanceof InfrastructureError && error.code === 'INVALID_PROJECT_ROOT') throw error;
       issues.push({code:issueFor(error), path:dir}); continue;
     }
+    const foldedCounts = new Map<string, number>();
+    for (const name of names) foldedCounts.set(name.toLowerCase(), (foldedCounts.get(name.toLowerCase()) ?? 0) + 1);
     for (const name of names) {
       const identity = dir ? `${dir}/${name}` : name;
       try { normalizeRelative(identity); if (!isWellFormedText(identity)) throw new Error(); }
@@ -90,9 +134,14 @@ export async function scanSourceInventory(callerRoot: ProjectRoot, inputScope: S
       const decision = sourceDecision(identity, scope);
       if (decision.reason === 'mandatory security exclusion') { exclusions.mandatory++; continue; }
       if (decision.reason === 'development exclusion') { exclusions.development++; continue; }
-      if (matchingCaseEntries(names, name).length > 1) { issues.push({code:'case_collision', ...(dir ? {path:dir} : {})}); continue; }
+      if ((foldedCounts.get(name.toLowerCase()) ?? 0) > 1) { issues.push({code:'case_collision', ...(dir ? {path:dir} : {})}); continue; }
       let stat;
-      try { await rootDirectory(root, rootIdentity); const absolute = await resolveRelative(root, identity); stat = await fs.lstat(absolute); }
+      try {
+        await rootDirectory(root, rootIdentity);
+        const parentNow=await fs.lstat(parent.absolute,{bigint:true});
+        if(parentNow.isSymbolicLink()||!parentNow.isDirectory()||parentNow.dev!==parent.dev||parentNow.ino!==parent.ino)throw new InfrastructureError('DIRECTORY_CHANGED','Directory changed during traversal.');
+        stat = await fs.lstat(path.join(parent.absolute,name));
+      }
       catch (error) {
         await rootDirectory(root, rootIdentity);
         if (error instanceof InfrastructureError && error.code === 'INVALID_PROJECT_ROOT') throw error;
@@ -108,19 +157,23 @@ export async function scanSourceInventory(callerRoot: ProjectRoot, inputScope: S
       if (Number.isSafeInteger(stat.size) && stat.size >= 0) entry.size_bytes = stat.size;
       try {
         await hooks.beforeRead?.(identity);
+        // A test hook models an intervening actor at the read boundary; force a fresh lookup afterward.
+        if (hooks.beforeRead) directoryIndex.invalidate(dir);
         await rootDirectory(root, rootIdentity);
-        const bytes = await readBytes(root, identity, {kind:'source', scope});
-        entry.read_status = 'hashed'; entry.size_bytes = bytes.length; entry.hash = hashBytes(bytes);
+        const observed = await hashSourceFile(root, identity, scope, {dev:stat.dev, ino:stat.ino}, directoryIndex, budget ? bytes => charge('discovery.hash_bytes',bytes) : undefined);
+        entry.read_status = 'hashed'; entry.size_bytes = observed.size; entry.hash = observed.hash;
       } catch (error) {
         await rootDirectory(root, rootIdentity);
+        if (error instanceof ResourceLimitError) throw error;
         const code = (error as NodeJS.ErrnoException)?.code;
         if (code === 'INVALID_PROJECT_ROOT') throw error;
         if (code === 'BINARY_SOURCE') { exclusions.binary++; continue; }
         if (code === 'FILE_TOO_LARGE') entry.read_status = 'oversized';
-        else if (code === 'FILE_NOT_FOUND' || code === 'ENOENT') entry.read_status = (await confirmedMissing(root, identity, rootIdentity)) ? 'disappeared' : 'unresolved';
+        else if (code === 'FILE_NOT_FOUND' || code === 'ENOENT') entry.read_status = (await confirmedMissing(root, identity, rootIdentity, directoryIndex.laboratory ? directoryIndex : undefined)) ? 'disappeared' : 'unresolved';
         else if (code === 'FILE_READ_FAILURE' || code === 'EACCES' || code === 'EPERM') entry.read_status = 'unreadable';
         else entry.read_status = 'unresolved';
       }
+      charge('discovery.rows',1);
       files.push(entry);
     }
   }
@@ -130,3 +183,4 @@ export async function scanSourceInventory(callerRoot: ProjectRoot, inputScope: S
   return {schema_version:1, scope, scope_fingerprint:sourceScopeFingerprint(scope), complete:issues.length === 0, files, exclusions, issues};
 }
 
+import * as path from 'node:path';

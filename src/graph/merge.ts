@@ -5,7 +5,7 @@ import { InfrastructureError } from '../infrastructure/errors';
 import { graphContext, ownedGraph, type ValidatedGraph } from './validation';
 import { MergeBudget } from './merge-budget';
 import { preflightStructure } from './preflight';
-import type { NodeIndex } from './nodes';
+import { nodeIndexBudget, type NodeIndex } from './nodes';
 import type { QueryBudget } from '../context/budget';
 import { reserve } from '../context/selection-work';
 
@@ -34,8 +34,9 @@ export function mergeGraphDocuments(source: ValidatedGraph, semantic: ValidatedG
  const sc=graphContext(source), kc=graphContext(semantic);
  if (!sc || !kc || sc.origin !== 'structural_analysis' || kc.origin !== 'semantic_review' || sc.nodes!==kc.nodes) return invalid();
  const s=ownedGraph(source)!, k=ownedGraph(semantic)!;
+ const operation=nodeIndexBudget(s.nodes);
  type Work={edge:UnifiedEdge; evidence:Map<string,EvidenceContribution>};
- const map = new Map<string,Work>(); const budget=new MergeBudget();
+ const map = new Map<string,Work>(); const budget=new MergeBudget(operation);
  for (const document of [s.document,k.document]) for (const edge of document.edges) {
   budget.identity(Buffer.byteLength(edge.from)+Buffer.byteLength(edge.relation)+Buffer.byteLength(edge.to));
   const key=JSON.stringify([edge.from,edge.relation,edge.to]);
@@ -44,7 +45,7 @@ export function mergeGraphDocuments(source: ValidatedGraph, semantic: ValidatedG
   if (!work.edge.origins.includes(edge.origin)) work.edge.origins.push(edge.origin);
   for (const evidence of edge.evidence) {
    budget.evidence();
-   const identity=JSON.stringify(canonicalJson(evidence));budget.key(Buffer.byteLength(identity));
+   const identity=JSON.stringify(canonicalJson(evidence, operation ? {artifact:'evidence',budget:operation} : undefined));budget.key(Buffer.byteLength(identity));
    let contribution=work.evidence.get(identity);
    if (!contribution) { contribution={evidence,origins:[]}; work.evidence.set(identity,contribution); }
    if (!contribution.origins.includes(edge.origin)) contribution.origins.push(edge.origin);
@@ -57,6 +58,7 @@ export function mergeGraphDocuments(source: ValidatedGraph, semantic: ValidatedG
   edges.push(work.edge);
  }
  edges.sort((a,b)=>cmp(a.from,b.from)||cmp(a.relation,b.relation)||cmp(a.to,b.to));
- try { preflightStructure(edges); serializeYaml(edges); } catch(e) { if(e instanceof InfrastructureError && (e.code==='YAML_LIMIT' || e.code==='GRAPH_LIMIT'))return limit();throw new InfrastructureError('NOT_PERSISTABLE','Combined graph cannot be represented.'); }
+ if (operation) canonicalJson(edges,{artifact:'structural_graph',budget:operation});
+ else try { preflightStructure(edges); serializeYaml(edges); } catch(e) { if(e instanceof InfrastructureError && (e.code==='YAML_LIMIT' || e.code==='GRAPH_LIMIT'))return limit();throw new InfrastructureError('NOT_PERSISTABLE','Combined graph cannot be represented.'); }
  const api: UnifiedGraph=Object.freeze({edges:()=>structuredClone(edges)});store.set(api,{nodes:s.nodes,edges});return api;
 }

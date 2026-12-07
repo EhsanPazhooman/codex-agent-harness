@@ -18,16 +18,28 @@ export type ArtifactResource = `storage.${YamlArtifact}.${ArtifactMetric}` |
   'storage.source_file.bytes' | 'storage.transaction_image.bytes';
 type CollectionResource = 'knowledge.records' | 'knowledge.canonical_bytes' | 'knowledge.path_bytes' |
   'knowledge.directory_entries' | 'knowledge.path_visits' | 'knowledge.raw_bytes';
+type AnalyzerResource = 'analysis.files' | 'analysis.source_bytes' | 'analysis.directory_entries' | 'analysis.ast_nodes' |
+  'analysis.symbols' | 'analysis.occurrences' | 'analysis.diagnostics' | 'analysis.result_bytes' |
+  'analysis.import_edges' | 'analysis.resolver_callbacks' | 'analysis.sfc_units' | 'analysis.sfc_blocks' | 'analysis.sfc_characters' |
+  'analysis.resolver_bytes' | 'analysis.test_fact_bytes' | 'analysis.test_bindings' | 'analysis.test_calls' | 'analysis.resolutions';
+type InventoryResource = 'discovery.directory_entries' | 'discovery.hash_bytes' | 'discovery.rows';
+type GraphResource = 'graph.observations' | 'graph.nodes' | 'graph.node_identity_bytes' | 'graph.merged_edges' |
+  'graph.edge_identity_bytes' | 'graph.evidence_occurrences' | 'graph.evidence_key_bytes';
 type WorkResource = 'work.structured_visits' | 'work.parser_tokens' | 'work.codec_bytes' |
   'work.transaction_actions' | 'work.transaction_visits' | 'work.transaction_read_bytes' | 'work.transaction_hash_bytes';
+const laboratoryDirectoryResources = [
+  'directory.entries', 'work.directory_lookups', 'retained.directory_listings',
+  'retained.directory_entries', 'retained.directory_name_bytes',
+] as const;
+type DirectoryResource = typeof laboratoryDirectoryResources[number];
 type RetainedResource = 'retained.codec_input_bytes' | 'retained.codec_emission_bytes';
-export type ResourceId = ArtifactResource | CollectionResource | WorkResource | RetainedResource;
+export type ResourceId = ArtifactResource | CollectionResource | AnalyzerResource | InventoryResource | GraphResource | WorkResource | RetainedResource | DirectoryResource;
 type Enforcement = 'artifact' | 'cumulative' | 'retained';
-type Unit = 'bytes' | 'structured_nodes' | 'levels' | 'entries' | 'tokens' | 'actions';
-type Subsystem = 'storage' | 'knowledge' | 'structured_data' | 'transaction';
+type Unit = 'bytes' | 'structured_nodes' | 'levels' | 'entries' | 'characters' | 'tokens' | 'actions';
+type Subsystem = 'storage' | 'knowledge' | 'analysis' | 'structured_data' | 'transaction' | 'graph' | 'discovery' | 'directory';
 export type Profile = 'Legacy' | 'Standard' | 'Large' | 'Extended';
 export type ResourceOperation = 'artifact.validate' | 'artifact.parse' | 'artifact.serialize' |
-  'artifact.publish' | 'knowledge.index' | 'knowledge.load' | 'transaction.io' | 'storage.experiment';
+  'artifact.publish' | 'knowledge.index' | 'knowledge.load' | 'transaction.io' | 'storage.experiment' | 'analysis.structure' | 'analysis.resolve' | 'analysis.graph';
 
 export interface ResourceDefinition {
   readonly unit: Unit;
@@ -113,12 +125,62 @@ define('knowledge.path_bytes', 'knowledge', 'cumulative', 'bytes', MiB, 8 * MiB,
 define('knowledge.directory_entries', 'knowledge', 'cumulative', 'entries', 2000, 2000, 'Directory entries in a managed repository observation.', ['repository']);
 define('knowledge.path_visits', 'knowledge', 'cumulative', 'entries', 250_000, 250_000, 'Repeated path entries visited during resolution.', ['repository']);
 define('knowledge.raw_bytes', 'knowledge', 'cumulative', 'bytes', 16 * MiB, 16 * MiB, 'Raw bytes admitted by the repository reader.', ['repository'], ['storage.transaction_image.bytes']);
+// Laboratory values are a coordinated, supervised engineering envelope derived
+// from accepted 50k inventory evidence and the measured TS/Vue analyzer runs.
+// Legacy values remain the public operation defaults.
+const analyzerLimits: readonly [AnalyzerResource, Unit, number, string, number][] = [
+  ['analysis.files','entries',500,'Eligible source files admitted to one structural analysis.',50_000],
+  ['analysis.source_bytes','bytes',16*MiB,'Source bytes read and parsed across one structural analysis.',256*MiB],
+  ['analysis.directory_entries','entries',250_000,'Directory entries returned during analyzer path validation.',1_600_000],
+  ['analysis.ast_nodes','structured_nodes',250_000,'AST nodes visited across TypeScript and Vue script analysis.',16_000_000],
+  ['analysis.symbols','entries',1000,'Symbol and test observations emitted by one analysis.',100_000],
+  ['analysis.occurrences','entries',2000,'Import and related source occurrences retained for global resolution.',200_000],
+  ['analysis.diagnostics','entries',1000,'Analyzer diagnostics retained across one operation.',50_000],
+  ['analysis.result_bytes','bytes',MiB,'Compact analyzer result and graph projection output.',64*MiB],
+  ['analysis.import_edges','entries',1000,'Unique import edges emitted after global resolution.',250_000],
+  ['analysis.resolver_callbacks','entries',100_000,'TypeScript resolver host callbacks admitted across one operation.',16_000_000],
+  ['analysis.sfc_units','entries',1000,'Vue SFC descriptor units processed across one operation.',50_000],
+  ['analysis.sfc_blocks','entries',1000,'Vue script blocks processed across one operation.',100_000],
+  ['analysis.sfc_characters','characters',16*MiB,'Vue UTF-16 code units processed across one operation.',256*MiB],
+  ['analysis.resolver_bytes','bytes',16*MiB,'Logical resolver path and callback bytes.',256*MiB],
+  ['analysis.test_fact_bytes','bytes',MiB,'Logical test recognition facts.',64*MiB],
+  ['analysis.test_bindings','entries',1000,'Test framework bindings inspected in one operation.',100_000],
+  ['analysis.test_calls','entries',1000,'Test framework calls inspected in one operation.',100_000],
+  ['analysis.resolutions','entries',1000,'Resolved dependency outcomes retained in one operation.',200_000],
+];
+for (const [id,unit,limit,purpose,lab] of analyzerLimits) define(id,'analysis','cumulative',unit,limit,lab,purpose,['structural analyzer'],[],lab);
+define('discovery.directory_entries','discovery','cumulative','entries',legacyUnmetered,legacyUnmetered,
+  'Physical entries enumerated during laboratory discovery.', ['inventory'], [], 1_600_000);
+define('discovery.hash_bytes','discovery','cumulative','bytes',legacyUnmetered,legacyUnmetered,
+  'Bytes read for source hashing across laboratory discovery.', ['inventory'], [], 512*MiB);
+define('discovery.rows','discovery','cumulative','entries',legacyUnmetered,legacyUnmetered,
+  'Source rows retained during laboratory discovery.', ['inventory'], [], 120_000);
+const graphLimits: readonly [GraphResource,Unit,number,number,string][] = [
+  ['graph.observations','entries',1000,300_000,'Symbol and test observations admitted to node indexes.'],
+  ['graph.nodes','entries',10_000,450_000,'Identities inserted across node index builds.'],
+  ['graph.node_identity_bytes','bytes',MiB,64*MiB,'UTF-8 bytes of indexed identities.'],
+  ['graph.merged_edges','entries',2000,120_000,'Unique merged graph edges.'],
+  ['graph.edge_identity_bytes','bytes',2*MiB,64*MiB,'Input edge identity bytes across graph merges.'],
+  ['graph.evidence_occurrences','entries',5000,100_000,'Evidence occurrences processed during graph merges.'],
+  ['graph.evidence_key_bytes','bytes',2*MiB,64*MiB,'Canonical evidence identity bytes across graph merges.'],
+];
+for (const [id,unit,limit,lab,purpose] of graphLimits) define(id,'graph','cumulative',unit,limit,lab,purpose,['owned graph'],[],lab);
 define('work.structured_visits', 'structured_data', 'cumulative', 'structured_nodes', legacyUnmetered, legacyUnmetered,
   'Visits across cloning and parser readback in one operation.', ['artifact codec'], [], 16_000_000);
 define('work.parser_tokens', 'structured_data', 'cumulative', 'tokens', legacyUnmetered, legacyUnmetered,
   'Repeated lexical work in the operation.', ['laboratory YAML pre-admission'], [], 16_000_000);
 define('work.codec_bytes', 'structured_data', 'cumulative', 'bytes', legacyUnmetered, legacyUnmetered,
   'Input and encoded output processed in one operation.', ['artifact codec'], [], 256 * MiB);
+define('directory.entries', 'directory', 'artifact', 'entries', legacyUnmetered, legacyUnmetered,
+  'Physical entries in a single laboratory directory listing.', ['guarded directory enumeration'], [], 120_000);
+define('work.directory_lookups', 'directory', 'cumulative', 'entries', legacyUnmetered, legacyUnmetered,
+  'Path components examined across guarded discovery and analysis, including cache hits.', ['directory observation index'], [], 16_000_000);
+define('retained.directory_listings', 'directory', 'retained', 'entries', legacyUnmetered, legacyUnmetered,
+  'Directory listings simultaneously retained by laboratory caches.', ['directory observation index'], [], 120_000);
+define('retained.directory_entries', 'directory', 'retained', 'entries', legacyUnmetered, legacyUnmetered,
+  'Name rows simultaneously retained by laboratory caches.', ['directory observation index'], [], 240_000);
+define('retained.directory_name_bytes', 'directory', 'retained', 'bytes', legacyUnmetered, legacyUnmetered,
+  'UTF-8 bytes of retained directory identities, exact names and folded-name keys.', ['directory observation index'], [], 64*MiB);
 define('retained.codec_input_bytes', 'structured_data', 'retained', 'bytes', legacyUnmetered, legacyUnmetered,
   'Simultaneous wire or logical string bytes reserved by the codec. Heap allocations are measured separately.', ['artifact codec'], [], 64 * MiB);
 define('retained.codec_emission_bytes', 'structured_data', 'retained', 'bytes', legacyUnmetered, legacyUnmetered,
@@ -147,7 +209,8 @@ export interface EffectivePolicy {
 const genuine = new WeakSet<EffectivePolicy>();
 function mint(profile: Profile, laboratory: boolean, limits: Record<ResourceId, number>): EffectivePolicy {
   const identity = 'sha256:' + createHash('sha256').update(JSON.stringify([
-    'ip20-admission-policy', 1, laboratory, profile, resourceIds.map(id => [id, definitions[id].unit, limits[id]]),
+    'ip20-admission-policy', 1, laboratory, profile, resourceIds.filter(id => laboratory || !laboratoryDirectoryResources.some(newId => newId === id))
+      .map(id => [id, definitions[id].unit, limits[id]]),
   ])).digest('hex');
   const policy = Object.freeze({version: 1 as const, profile, laboratory, identity, limits: Object.freeze(limits)});
   genuine.add(policy);
@@ -181,7 +244,7 @@ export function resolveLaboratoryPolicy(input: unknown): EffectivePolicy {
   const overrides = dataObject(request.overrides, resourceIds.length);
   const limits = legacyLimits();
   for (const id of resourceIds) {
-    if (id.startsWith('work.') || id.startsWith('retained.')) limits[id] = definitions[id].laboratoryCeiling ?? limits[id];
+    if (id.startsWith('work.') || id.startsWith('retained.') || id === 'directory.entries' || id === 'discovery.directory_entries') limits[id] = definitions[id].laboratoryCeiling ?? limits[id];
   }
   for (const artifact of expandable) {
     // Narrow maps before invoking the YAML library's duplicate-key comparison.

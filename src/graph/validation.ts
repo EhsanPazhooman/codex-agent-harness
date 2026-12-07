@@ -1,11 +1,11 @@
-import { graphArtifact, validateGraphForPersistence, PersistenceLimitError } from '../validation/validator';
+import { graphArtifact, validateGraphDocument, validateGraphForPersistence, PersistenceLimitError } from '../validation/validator';
 import { makeIdentity, parseIdentity } from '../contracts/identities';
 import { permitsEndpoints, type GraphDocument } from '../contracts/relations';
 import type { Origin } from '../contracts/models';
 import { preflightStructure } from './preflight';
 import { serializeYaml } from '../infrastructure/yaml';
 import { InfrastructureError } from '../infrastructure/errors';
-import { isOwnedNodeIndex, type NodeIndex } from './nodes';
+import { isOwnedNodeIndex, nodeIndexBudget, type NodeIndex } from './nodes';
 import { OperationBudget } from '../resources/budget';
 import { ResourceLimitError, type ResourceDiagnostic } from '../resources/policy';
 
@@ -34,10 +34,12 @@ export function ownedGraph(input: unknown): {document: GraphDocument; nodes: Nod
 }
 /** Fail closed: no graph is returned if any edge cannot be resolved. */
 export function validateGraphReferences(input: unknown, origin: Origin, nodes: NodeIndex,
- budget = new OperationBudget('artifact.validate')): GraphValidationResult {
+ budget?: OperationBudget): GraphValidationResult {
  if (!isOwnedNodeIndex(nodes) || (origin !== 'semantic_review' && origin !== 'structural_analysis')) return {ok:false,diagnostics:[{code:'INVALID_CONTRACT'}]};
+ const laboratory = nodeIndexBudget(nodes);
+ budget = laboratory ?? budget ?? new OperationBudget('artifact.validate');
  let document: GraphDocument;
- try {
+ if (!laboratory) try {
   if (!budget.policy.laboratory) preflightStructure(input, undefined, graphArtifact(origin), budget);
   serializeYaml(input, {artifact: graphArtifact(origin), budget: budget.child('artifact.serialize')});
  }
@@ -45,7 +47,7 @@ export function validateGraphReferences(input: unknown, origin: Origin, nodes: N
   return refusal(error instanceof InfrastructureError && ['YAML_LIMIT', 'GRAPH_LIMIT'].includes(error.code) ?
    'GRAPH_LIMIT' : 'INVALID_CONTRACT', error);
  }
- try { document = validateGraphForPersistence(input, undefined, budget, origin); }
+ try { document = laboratory ? validateGraphDocument(input, undefined, budget, origin) : validateGraphForPersistence(input, undefined, budget, origin); }
  catch (error) { return refusal(error instanceof InfrastructureError ? error.code : 'INVALID_CONTRACT', error); }
  if (document.edges.some(edge => edge.origin !== origin)) return {ok:false,diagnostics:[{code:'INVALID_ORIGIN'}]};
  const diagnostics: {code:string}[] = [];

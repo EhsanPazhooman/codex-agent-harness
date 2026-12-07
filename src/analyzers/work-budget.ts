@@ -1,11 +1,21 @@
-﻿import { InfrastructureError } from '../infrastructure/errors';
-/** Inclusive B logical-work counter; callers charge each actual bounded unit. */
-export function chargeLogical(current:number, bytes:number):number {
- if(!Number.isSafeInteger(current)||!Number.isSafeInteger(bytes)||current<0||bytes<0||bytes>16*1024*1024-current)throw new InfrastructureError('ANALYZER_LIMIT','Analyzer resource limit exceeded.');
- return current+bytes;
+import { resourceRegistry, type ResourceId } from '../resources/policy';
+import type { OperationBudget } from '../resources/budget';
+import { InfrastructureError } from '../infrastructure/errors';
+
+const message = 'Analyzer resource limit exceeded.';
+export function chargeAnalysis(resource: ResourceId, current: number, amount: number, operation?: OperationBudget): number {
+ if (operation?.policy.laboratory) operation.charge(resource, amount, 'ANALYZER_LIMIT', message);
+ else if (!Number.isSafeInteger(current) || !Number.isSafeInteger(amount) || current < 0 ||
+          amount < 0 || amount > resourceRegistry[resource].legacy - current) {
+  throw new InfrastructureError('ANALYZER_LIMIT', message);
+ }
+ return current + amount;
 }
-/** Inclusive B unique-edge admission, before storing a new conceptual edge. */
-export function admitImportEdge(current:number):number {
- if(!Number.isSafeInteger(current)||current<0||current>=1000)throw new InfrastructureError('ANALYZER_LIMIT','Analyzer resource limit exceeded.');
- return current+1;
+
+export function chargeLogical(current: number, bytes: number, operation?: OperationBudget): number {
+ return chargeAnalysis('analysis.resolver_bytes', current, bytes, operation);
+}
+
+export function admitImportEdge(current: number, operation?: OperationBudget): number {
+ return chargeAnalysis('analysis.import_edges', current, 1, operation);
 }

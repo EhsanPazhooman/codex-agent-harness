@@ -1,5 +1,6 @@
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
+import type { OperationBudget } from '../resources/budget';
 import { InfrastructureError } from './errors';
 
 export interface ProjectRoot { readonly canonical: string }
@@ -56,37 +57,170 @@ export function matchingCaseEntries(entries: readonly string[], name: string): s
   return entries.filter(e => e.toLowerCase() === name.toLowerCase());
 }
 
+type DirectoryStamp = {dev: bigint; ino: bigint; mtimeNs: bigint; ctimeNs: bigint};
+type DirectoryListing = {count: number; stamp: DirectoryStamp; folded: Map<string, string[]>; release: () => void};
+type DirectoryNames = {names: string[]; count: number; invalid: number};
+type DirectoryAccounting = {budget: OperationBudget; phase: 'discovery' | 'analysis'};
+const directoryLimitMessage = 'Directory observation exceeds its resource limit.';
+
+/** Operation-local hint. Lab mode explicitly meters physical enumeration, lookup work and retention. */
+export class DirectoryObservationIndex {
+  #directories = new Map<string, DirectoryListing>();
+  #accounting?: DirectoryAccounting;
+  constructor(accounting?: DirectoryAccounting) {
+    if (accounting && !accounting.budget.policy.laboratory) {
+      throw new InfrastructureError('INVALID_RESOURCE_POLICY', 'Directory accounting requires a laboratory policy.');
+    }
+    this.#accounting = accounting && {...accounting};
+  }
+  get laboratory(): boolean { return this.#accounting !== undefined; }
+
+  chargeLookup(): void {
+    this.#accounting?.budget.charge('work.directory_lookups', 1, 'DIRECTORY_LIMIT', directoryLimitMessage);
+  }
+  checkCardinality(count: number, callerLimit: number): void {
+    this.#accounting?.budget.check('directory.entries', count, 'lower_bound', 'DIRECTORY_LIMIT', directoryLimitMessage);
+    if (count > callerLimit) throw new InfrastructureError('DIRECTORY_LIMIT', 'Directory exceeds the entry limit.');
+  }
+  /** Reads raw names in bounded batches. Invalid names count as physical entries. */
+  async enumerate(absolute: string, limit = Infinity, onEntry?: () => void): Promise<DirectoryNames> {
+    const accounting = this.#accounting;
+    if (!accounting) throw new InfrastructureError('INVALID_RESOURCE_POLICY', 'Directory enumeration requires a laboratory policy.');
+    const {budget,phase} = accounting;
+    const resource = phase === 'discovery' ? 'discovery.directory_entries' : 'analysis.directory_entries';
+    const decoder = new TextDecoder('utf-8', {fatal:true, ignoreBOM:true});
+    const names: string[] = [];
+    let count = 0, invalid = 0;
+    // Node 24 supports raw buffer names here, while its declarations only list text encodings.
+    const dir = await fs.opendir(absolute, {encoding:'buffer' as BufferEncoding});
+    for await (const entry of dir) {
+      budget.charge(resource, 1, 'DIRECTORY_LIMIT', directoryLimitMessage);
+      onEntry?.();
+      this.checkCardinality(++count, limit);
+      // Node's types declare Dirent.name as string even with buffer encoding.
+      if (!Buffer.isBuffer(entry.name)) throw new InfrastructureError('DIRECTORY_READ_FAILURE', 'Unable to verify raw directory names.');
+      try { names.push(decoder.decode(entry.name)); }
+      catch { invalid++; }
+    }
+    return {names,count,invalid};
+  }
+  remember(identity: string, stat: import('node:fs').BigIntStats, names: readonly string[], count = names.length): void {
+    this.checkCardinality(count, Infinity);
+    this.invalidate(identity);
+    const releases: Array<() => void> = [];
+    const release = () => { for (const free of releases) free(); };
+    try {
+      const budget = this.#accounting?.budget;
+      if (budget) {
+        const nameBytes = names.reduce((bytes,name) => bytes + Buffer.byteLength(name) + Buffer.byteLength(name.toLowerCase()), Buffer.byteLength(identity));
+        releases.push(budget.reserve('retained.directory_listings',1,'DIRECTORY_LIMIT',directoryLimitMessage));
+        releases.push(budget.reserve('retained.directory_entries',names.length,'DIRECTORY_LIMIT',directoryLimitMessage));
+        releases.push(budget.reserve('retained.directory_name_bytes',nameBytes,'DIRECTORY_LIMIT',directoryLimitMessage));
+      }
+      const folded = new Map<string, string[]>();
+      for (const name of names) {
+        const key = name.toLowerCase();
+        const values = folded.get(key) ?? [];
+        values.push(name);
+        folded.set(key,values);
+      }
+      this.#directories.set(identity,{stamp:stamp(stat),folded,count,release});
+    } catch (error) {
+      release();
+      throw error;
+    }
+  }
+  match(identity: string, stat: import('node:fs').BigIntStats, name: string, limit: number): string | null | undefined {
+    const listing = this.#directories.get(identity);
+    if (!listing) return undefined;
+    if (!sameStamp(listing.stamp, stamp(stat))) {
+      this.invalidate(identity);
+      return undefined;
+    }
+    this.checkCardinality(listing.count,limit);
+    return exactEntry(listing.folded.get(name.toLowerCase()) ?? [],name);
+  }
+  invalidate(identity: string): void {
+    this.#directories.get(identity)?.release();
+    this.#directories.delete(identity);
+  }
+  clear(): void {
+    for (const listing of this.#directories.values()) listing.release();
+    this.#directories.clear();
+  }
+}
+function stamp(stat: import('node:fs').BigIntStats): DirectoryStamp {
+  return {dev:stat.dev, ino:stat.ino, mtimeNs:stat.mtimeNs, ctimeNs:stat.ctimeNs};
+}
+function sameStamp(a: DirectoryStamp, b: DirectoryStamp): boolean {
+  return a.dev===b.dev && a.ino===b.ino && a.mtimeNs===b.mtimeNs && a.ctimeNs===b.ctimeNs;
+}
+
+function exactEntry(matches: readonly string[], name: string): string | null {
+  if (matches.length > 1) throw new InfrastructureError('PATH_CASE_COLLISION', 'Path has ambiguous case variants.');
+  if (!matches.length) return null;
+  if (matches[0] !== name) throw new InfrastructureError('PATH_CASE_MISMATCH', 'Path casing does not match the filesystem.');
+  return matches[0];
+}
+
+/** Finite Legacy callbacks count returned entries. Only explicit lab caches count physical work on misses. */
 /** Reject links and case ambiguity at every existing component. Missing leaf is optional. */
-export async function resolveRelative(root: ProjectRoot, identity: string, allowMissingLeaf = false, maxDirectoryEntries = Infinity, onEntry?: () => void): Promise<string> {
+export async function resolveRelative(root: ProjectRoot, identity: string, allowMissingLeaf = false, maxDirectoryEntries = Infinity, onEntry?: () => void, index?: DirectoryObservationIndex,
+  onComponent?: (identity: string, stat: import('node:fs').Stats) => void): Promise<string> {
   const parts = normalizeRelative(identity).split('/');
   let current = root.canonical;
+  // Finite Legacy callers observe every entry through the refusal boundary.
+  const cache = index?.laboratory || maxDirectoryEntries === Infinity ? index : undefined;
   for (let i = 0; i < parts.length; i++) {
-    let entries: string[];
+    const directory = cache ? parts.slice(0,i).join('/') : '';
+    const leaf = parts[i];
+    cache?.chargeLookup();
+    let match: string | null | undefined;
     try {
-      if (maxDirectoryEntries === Infinity) entries = await fs.readdir(current);
-      else {
-        entries = [];
-        const dir = await fs.opendir(current);
-        for await (const entry of dir) {
-          onEntry?.();
-          if (entries.length >= maxDirectoryEntries) throw new InfrastructureError('DIRECTORY_LIMIT', 'Directory exceeds the entry limit.');
-          entries.push(entry.name);
-        }
+      const before = cache ? await fs.lstat(current, {bigint:true}) : undefined;
+      if (before && (before.isSymbolicLink() || !before.isDirectory())) {
+        throw new InfrastructureError('DIRECTORY_CHANGED', 'Directory changed during path resolution.');
       }
-    } catch (e) { if (e instanceof InfrastructureError) throw e; throw new InfrastructureError('FILE_NOT_FOUND', 'Path parent is missing or inaccessible.'); }
-    const matches = matchingCaseEntries(entries, parts[i]);
-    if (matches.length > 1) throw new InfrastructureError('PATH_CASE_COLLISION', 'Path has ambiguous case variants.');
-    if (!matches.length) {
-      if (allowMissingLeaf && i === parts.length - 1) return path.join(current, parts[i]);
+      match = before && cache?.match(directory,before,leaf,maxDirectoryEntries);
+      if (match === undefined) {
+        let entries: string[];
+        let count: number | undefined;
+        if (cache?.laboratory) {
+          ({names:entries,count} = await cache.enumerate(current,maxDirectoryEntries,onEntry));
+        } else if (maxDirectoryEntries === Infinity) {
+          entries = await fs.readdir(current);
+        } else {
+          entries = [];
+          const dir = await fs.opendir(current);
+          for await (const entry of dir) {
+            onEntry?.();
+            if (entries.length >= maxDirectoryEntries) throw new InfrastructureError('DIRECTORY_LIMIT', 'Directory exceeds the entry limit.');
+            entries.push(entry.name);
+          }
+        }
+        if (cache && before) {
+          const after = await fs.lstat(current, {bigint:true});
+          if (!after.isDirectory() || after.isSymbolicLink()) throw new InfrastructureError('SYMLINK_REJECTED', 'Symbolic links and junctions are not permitted.');
+          if (!sameStamp(stamp(before), stamp(after))) throw new InfrastructureError('DIRECTORY_CHANGED', 'Directory changed during path resolution.');
+          cache.remember(directory,after,entries,count);
+        }
+        match = exactEntry(matchingCaseEntries(entries,leaf),leaf);
+      }
+    } catch (e) {
+      if (e instanceof InfrastructureError) throw e;
+      throw new InfrastructureError('FILE_NOT_FOUND', 'Path parent is missing or inaccessible.');
+    }
+    if (match === null) {
+      if (allowMissingLeaf && i === parts.length - 1) return path.join(current,leaf);
       throw new InfrastructureError('FILE_NOT_FOUND', 'Path does not exist.');
     }
-    if (matches[0] !== parts[i]) throw new InfrastructureError('PATH_CASE_MISMATCH', 'Path casing does not match the filesystem.');
-    current = path.join(current, matches[0]);
+    current = path.join(current, match);
     let stat;
     try { stat = await fs.lstat(current); } catch { throw new InfrastructureError('FILE_READ_FAILURE', 'Unable to inspect path.'); }
     if (stat.isSymbolicLink()) throw new InfrastructureError('SYMLINK_REJECTED', 'Symbolic links and junctions are not permitted.');
     const canonical = await fs.realpath(current).catch(() => { throw new InfrastructureError('FILE_READ_FAILURE', 'Unable to resolve path.'); });
     if (!isContained(root.canonical, canonical)) throw new InfrastructureError('PATH_OUTSIDE_ROOT', 'Path resolves outside the project root.');
+    onComponent?.(parts.slice(0, i + 1).join('/'), stat);
   }
   return current;
 }

@@ -31,11 +31,16 @@ export function sourceDecision(identity: string, scope: SourceScope): ScopeDecis
   return { allowed: true };
 }
 
-/** NUL and invalid UTF-8 are treated conservatively as binary. */
-export function isBinary(bytes: Uint8Array, identity = ''): boolean {
+/** Binary suffixes and signatures are classified independently of text decoding. */
+export function isKnownBinary(bytes: Uint8Array, identity = ''): boolean {
   if (/\.(?:pdf|png|jpe?g|gif|webp|ico|zip|gz|7z|rar|exe|dll|so|dylib|woff2?|ttf|otf)$/i.test(identity)) return true;
   const head = Buffer.from(bytes.subarray(0, 12));
   if (head.subarray(0, 5).equals(Buffer.from('%PDF-')) || head.subarray(0, 4).equals(Buffer.from([0x50, 0x4b, 0x03, 0x04])) || head.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return true;
+  return false;
+}
+/** NUL and invalid UTF-8 are treated conservatively as binary. */
+export function isBinary(bytes: Uint8Array, identity = ''): boolean {
+  if (isKnownBinary(bytes, identity)) return true;
   if (bytes.includes(0)) return true;
   try { new TextDecoder('utf-8', { fatal: true }).decode(bytes); return false; } catch { return true; }
 }
