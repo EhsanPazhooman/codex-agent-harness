@@ -26,6 +26,9 @@ const help = `Usage: codexagentharness [--help | --version] [--json]
 
 TARGET is an exact ID, --path PATH, --keyword TEXT, or --symbol NAME [--in-file PATH].
 Sync apply always requires --status pending|synced. Recovery finish requires --project-id ID and permits --branch BRANCH.
+An authorized isolated candidate run requires --candidate and an explicit --root.
+Candidate Prepare and Preview accept --report-file ABSOLUTE-PATH for a new file outside the project.
+Candidate reads (validate, graph validate, coverage, context and impact) accept --candidate with --root.
 Example (POSIX): codexagentharness bootstrap apply --preview --project-id example --json < proposal.json
 Init preview (POSIX): codexagentharness init --root "/work/my project" --config-stdin --preview --json < harness-config.json
 Init preview (CMD): codexagentharness init --root "C:\\work\\my project" --config-stdin --preview --json < harness-config.json

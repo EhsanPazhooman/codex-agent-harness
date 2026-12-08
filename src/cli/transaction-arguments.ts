@@ -10,10 +10,10 @@ type Approval = {fingerprint: string; reason: string};
 type Action = 'rollback' | 'finish' | 'cleanup';
 type Scope = {root?: string};
 export type TransactionCommand = Scope & (
-  {kind:'index'} |
+  {kind:'index'; context?:ProjectContext} |
   {kind:'recover'; mode:Mode; decision?: Approval & {action:Action; context?:ProjectContext}} |
-  {kind:'prepare'; mode:Mode; context:ProjectContext; configPath?:string} |
-  {kind:'apply'; mode:Mode; status:Status; context:ProjectContext; configPath?:string; approval?:Approval}
+  {kind:'prepare'; mode:Mode; context:ProjectContext; configPath?:string; candidate?:true; reportFile?:string} |
+  {kind:'apply'; mode:Mode; status:Status; context:ProjectContext; configPath?:string; approval?:Approval; candidate?:true; reportFile?:string}
 );
 
 export function parseTransactionArguments(argv: readonly string[]): TransactionCommand | 'approval-required' | null {
@@ -31,7 +31,7 @@ export function parseTransactionArguments(argv: readonly string[]): TransactionC
     const previous = tokens[json - 1];
     if (json !== tokens.lastIndexOf('--json') ||
         (json === 1 && (previous === 'bootstrap' || previous === 'sync')) ||
-        (previous?.startsWith('--') && !['--preview','--confirm-quiescent'].includes(previous))) return null;
+        (previous?.startsWith('--') && !['--preview','--confirm-quiescent','--candidate'].includes(previous))) return null;
     tokens.splice(json, 1);
   }
   const name = tokens.shift();
@@ -40,13 +40,12 @@ export function parseTransactionArguments(argv: readonly string[]): TransactionC
   while (tokens.length) {
     const flag = tokens.shift()!;
     if (!/^--[a-z-]+$/.test(flag) || flags.has(flag)) return null;
-    const value = ['--preview','--confirm-quiescent'].includes(flag) ? '' : tokens.shift();
+    const value = ['--preview','--confirm-quiescent','--candidate'].includes(flag) ? '' : tokens.shift();
     if (value === undefined || value.startsWith('-')) return null;
     flags.set(flag,value);
   }
   const root = flags.get('--root');
   const only = (...keys: string[]) => [...flags.keys()].every(flag => flag === '--root' || keys.includes(flag));
-  if (name === 'index') return only() ? {kind:'index',root} : null;
   const mode = name === 'bootstrap' ? 'bootstrap' : 'incremental';
   const id = flags.get('--project-id');
   const branch = flags.get('--branch');
@@ -58,6 +57,11 @@ export function parseTransactionArguments(argv: readonly string[]): TransactionC
     return validateProjectContext({project_id:id,branch:branch ?? null});
   }
   try {
+    if (name === 'index') {
+      if (only()) return {kind:'index',root};
+      return root && flags.has('--candidate') && only('--candidate','--project-id','--branch')
+        ? {kind:'index',root,context:context()} : null;
+    }
     if (name === 'sync' && sub === 'recover') {
       const mode = flags.get('--mode');
       if (mode !== 'bootstrap' && mode !== 'incremental') return null;
@@ -69,20 +73,26 @@ export function parseTransactionArguments(argv: readonly string[]): TransactionC
           !only('--mode','--action','--confirm-quiescent','--fingerprint','--reason',...contextFlags)) return null;
       return {kind:'recover',mode,root,decision:{...approval,action,context:action === 'finish' ? context() : undefined}};
     }
-    const common = ['--project-id','--branch','--config-path'];
+    const candidate = flags.has('--candidate') ? true as const : undefined;
+    if (candidate && !root) return null;
+    const common = ['--project-id','--branch','--config-path','--candidate'];
+    const reportFile = flags.get('--report-file');
+    if (reportFile !== undefined && !candidate) return null;
     const configPath = flags.get('--config-path');
     if (configPath && (normalizeRelative(configPath) !== configPath ||
         !['tsconfig.json','jsconfig.json'].includes(configPath.split('/').pop()!) ||
         configPath.toLowerCase().split('/').includes('node_modules'))) return null;
-    if (sub === 'prepare' && only(...common)) return {kind:'prepare',mode,root,context:context(),configPath};
+    if (sub === 'prepare' && only(...common,'--report-file')) return {kind:'prepare',mode,root,context:context(),configPath,
+      ...(candidate ? {candidate} : {}), ...(reportFile ? {reportFile} : {})};
     if (sub !== 'apply') return null;
     const preview = flags.has('--preview');
     if (mode === 'incremental') common.push('--status');
-    if (!only(...common,...(preview ? ['--preview'] : ['--fingerprint','--reason']))) return null;
+    if (!only(...common,...(preview ? ['--preview','--report-file'] : ['--fingerprint','--reason']))) return null;
     const status = mode === 'bootstrap' ? 'pending' : flags.get('--status');
     if (status !== 'pending' && status !== 'synced') return null;
     const declared = context();
     if (!preview && !approval) return !fingerprint && !flags.has('--reason') ? 'approval-required' : null;
-    return {kind:'apply',mode,root,context:declared,configPath,status,approval};
+    return {kind:'apply',mode,root,context:declared,configPath,status,approval,
+      ...(candidate ? {candidate} : {}), ...(reportFile ? {reportFile} : {})};
   } catch { return null; }
 }

@@ -1,6 +1,7 @@
 import type { BigIntStats } from 'node:fs';
 import { InfrastructureError } from '../infrastructure/errors';
 import { verifyManagedArtifacts } from './bootstrap-transaction';
+import { candidateImageSetLimit } from '../resources/policy';
 import { validateSyncState } from './contracts';
 import { limit } from './intake';
 import { IMAGE_LIMIT, compareText } from './incremental-model';
@@ -11,7 +12,7 @@ import { BOOTSTRAP_DIRECTORIES, HARNESS, LOCK, PLAN, REQUIRED_OUTPUTS, SNAPSHOT,
 import { INDEX, NEW, NEXT, OLD, PROBE, PROBE_LINK, RECOVERY_LOCK, WITNESS,
   decodeYaml, oldSlot, slot, witnessSlot, type TransactionFiles } from './transaction-fs';
 
-export async function incrementalFramework(fs: TransactionFiles, expected?: BigIntStats): Promise<void> {
+export async function incrementalFramework(fs: TransactionFiles, expected?: BigIntStats, deferSlots = false): Promise<void> {
   await fs.directory('', expected);
   const harness = await fs.directory(HARNESS);
   if ([...harness.keys()].some(name => /^sync-state(?:\.|$)/.test(name) &&
@@ -22,6 +23,10 @@ export async function incrementalFramework(fs: TransactionFiles, expected?: BigI
   if ([...staged.values()].some(name => ![PLAN, NEXT, OLD, NEW, WITNESS].includes(STAGING + '/' + name))) return uncertain();
   await fs.discover(PLAN);
   await fs.discover(NEXT, 'pair');
+  if (!deferSlots) await incrementalStageDirectories(fs);
+}
+
+export async function incrementalStageDirectories(fs: TransactionFiles): Promise<void> {
   for (const directory of [OLD, NEW, WITNESS]) await fs.directory(directory);
   await fs.discover(PROBE, 'pair');
   await fs.discover(PROBE_LINK, 'pair');
@@ -73,7 +78,7 @@ export async function originalImages(fs: TransactionFiles, paths: readonly strin
     const stat = fs.fact(path);
     if (path === INDEX && !stat) continue;
     if (!stat) return uncertain();
-    if (stat.size > BigInt(IMAGE_LIMIT - total)) return limit('Original managed image bytes.');
+    if (stat.size > BigInt((fs.budget.account.policy.scaled ? candidateImageSetLimit : IMAGE_LIMIT) - total)) return limit('Original managed image bytes.');
     const bytes = await fs.read(path);
     total += bytes.length;
     originals.set(path, boundImage(fs, path, bytes)!);

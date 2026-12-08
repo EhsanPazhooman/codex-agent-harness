@@ -1,6 +1,8 @@
 import { randomBytes } from 'node:crypto';
 import type { BigIntStats } from 'node:fs';
 import { serializeYaml, YAML_MAX_BYTES } from '../infrastructure/yaml';
+import type { OperationBudget } from '../resources/budget';
+import { encodeRecoveryJournal, recordsHarnessCreation } from './recovery-codec';
 import { validateRecoveryPlan, validateSyncLock, validateSyncState, type LocalIdentity, type RecoveryPlan, type SyncState } from './contracts';
 import { BOOTSTRAP_DIRECTORIES, HARNESS, LOCK, PLAN, REQUIRED_OUTPUTS, STATE, STAGING, parentOf } from './paths';
 import { localIdentity, sameStamp, uncertain } from './observation';
@@ -9,16 +11,15 @@ import { INDEX, NEW, NEXT, OLD, RECOVERY_LOCK, TransactionFiles, decodeYaml, slo
 
 const createdHarnessComment = Buffer.from('# bootstrap-created-harness\n');
 
-export function manifestBytes(plan: RecoveryPlan, createdHarness: boolean): Buffer {
+export function manifestBytes(plan: RecoveryPlan, createdHarness: boolean, budget?: OperationBudget): Buffer {
+  if (plan.schema_version === 2) return encodeRecoveryJournal(plan, 2, createdHarness, budget);
   const yaml = Buffer.from(serializeYaml(plan));
   if (!createdHarness) return yaml;
   if (yaml.length + createdHarnessComment.length > YAML_MAX_BYTES) return limit('Serialized bootstrap manifest bytes.');
   return Buffer.concat([createdHarnessComment, yaml]);
 }
 
-export function recordsHarnessCreation(bytes: Buffer): boolean {
-  return bytes.subarray(0, createdHarnessComment.length).equals(createdHarnessComment);
-}
+export { recordsHarnessCreation };
 
 export function binding(identity: LocalIdentity, stat: BigIntStats): boolean {
   const actual = localIdentity(stat);
@@ -32,14 +33,14 @@ export function recoveryLeaseToken(root: BigIntStats): Buffer {
   })));
 }
 
-export function bootstrapPlan(value: unknown): RecoveryPlan {
-  const plan = validateRecoveryPlan(value);
+export function bootstrapPlan(value: unknown, version: 1 | 2 = 1, budget?: OperationBudget): RecoveryPlan {
+  const plan = validateRecoveryPlan(value, version, budget);
   if (plan.mode !== 'bootstrap' || plan.directories.length !== BOOTSTRAP_DIRECTORIES.length ||
       plan.directories.some(({path}, index) => path !== BOOTSTRAP_DIRECTORIES[index])) return uncertain();
   return plan;
 }
 
-export async function framework(fs: TransactionFiles, expected?: BigIntStats): Promise<void> {
+export async function framework(fs: TransactionFiles, expected?: BigIntStats, deferSlots = false): Promise<void> {
   await fs.directory('', expected);
   const names = await fs.directory(HARNESS);
   if ([...names.keys()].some(name => /^sync-state(?:\.|$)/.test(name) &&
@@ -52,6 +53,10 @@ export async function framework(fs: TransactionFiles, expected?: BigIntStats): P
   if ([...staged.values()].some(name => ![PLAN, NEXT, NEW, OLD].includes(STAGING + '/' + name))) return uncertain();
   await fs.discover(PLAN);
   await fs.discover(NEXT, 'pair');
+  if (!deferSlots) await bootstrapSlots(fs);
+}
+
+export async function bootstrapSlots(fs: TransactionFiles): Promise<void> {
   await fs.directory(NEW);
   if ((await fs.directory(OLD)).size) return uncertain();
 }

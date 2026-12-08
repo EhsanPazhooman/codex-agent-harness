@@ -1,3 +1,4 @@
+import { activeCandidateBudget, hasCandidateWriter, operationBudget } from '../resources/transaction-admission';
 import { isDeepStrictEqual } from 'node:util';
 import { capture as captureProposal, exact, reason as approvalReason } from '../bootstrap/intake';
 import { parseIdentity } from '../contracts/identities';
@@ -10,7 +11,6 @@ import { ownedEvidencePlan } from '../evidence/verification';
 import { ownedKnowledge, prepareOwnedObservations, type NodeIndex } from '../graph/nodes';
 import { hashBytes } from '../infrastructure/hashing';
 import { canonicalJson, serializeYaml, serializePublishedYaml } from '../infrastructure/yaml';
-import { OperationBudget } from '../resources/budget';
 import { createKnowledgeIndex, indexedRecordEvidence, type LocatedRecord } from '../knowledge/index';
 import { validateRequirementChange, type ChangeDecision, type DecisionKind, type Requirement } from '../knowledge/lifecycle';
 import type { SourceComparison } from '../source/comparison';
@@ -56,9 +56,16 @@ export interface SyncApprovalDecision { fingerprint: string; reason: string; sta
 export const yamlBytes = (data: unknown): Buffer => Buffer.from(serializeYaml(data));
 
 export function reportBytes(value: unknown): Buffer {
+  const candidate = activeCandidateBudget();
   let work = 256 * 1024 * 1024;
-  const size = compactJsonBytes(value, cost => (work -= cost) >= 0);
-  if (size === null || size > REPORT_LIMIT) return limit('Incremental report bytes.');
+  const size = compactJsonBytes(value, cost => {
+    if ((work -= cost) < 0) return false;
+    candidate?.charge('work.codec_bytes', cost, 'SYNC_LIMIT', 'Incremental report and fingerprint processing work.');
+    return true;
+  });
+  if (size === null) return limit('Incremental report processing work.');
+  if (candidate) candidate.check('review.report_bytes', size, 'exact', 'SYNC_LIMIT', 'Incremental report bytes.');
+  else if (size > REPORT_LIMIT) return limit('Incremental report bytes.');
   return Buffer.from(JSON.stringify(value, (_key, child: unknown) =>
     child && typeof child === 'object' && !Array.isArray(child)
       ? Object.fromEntries(Object.keys(child).sort().map(key => [key, (child as Record<string, unknown>)[key]]))
@@ -155,14 +162,15 @@ export function evaluateProposal(old: ManagedImage, oldHashes: ReadonlyMap<strin
   }
   if (removals.size) return invalid();
 
-  const budget = new QueryBudget();
+  const capacity = activeCandidateBudget();
+  const budget = new QueryBudget(capacity);
   let refs = 0;
   const count = (items: Requirement['evidence']) => {
     if ((refs += evidenceCount(items)) > 10000) return limit('Evidence references.');
   };
   for (const {record} of records) count(record.evidence);
   for (const graph of [semantic, structural]) for (const edge of graph.edges) count(edge.evidence);
-  const inventoryBytes = Buffer.byteLength(serializeYaml(inventory));
+  let inventoryBytes = capacity ? undefined : Buffer.byteLength(serializeYaml(inventory));
   for (const {path, record} of records) {
     const occupied = priorByPath.get(path.toLowerCase());
     if (occupied && (occupied.record.id !== record.id || occupied.path !== path)) return invalid();
@@ -183,6 +191,7 @@ export function evaluateProposal(old: ManagedImage, oldHashes: ReadonlyMap<strin
     if (decisions.length !== required.length || required.some(kind => !decisions.some(item => item.kind === kind))) return invalid();
     count(predecessor.evidence);
     count(record.evidence);
+    inventoryBytes ??= Buffer.byteLength(serializeYaml(inventory, {artifact:'inventory', budget:capacity!}));
     if (!budget.charge(inventoryBytes * 8 + Buffer.byteLength(serializeYaml(predecessor)) * 12 +
         Buffer.byteLength(serializeYaml(record)) * 16)) return limit('Lifecycle verification work.');
     if (!validateRequirementChange(predecessor, record, decisions, inventory).ok) return invalid();
@@ -284,14 +293,20 @@ export function proposedBytes(oldBytes: ReadonlyMap<string, Buffer>, old: Manage
   prior.set(SEMANTIC, old.semantic); prior.set(STRUCTURAL, old.structural); prior.set(INVENTORY, old.inventory);
   prior.set(COVERAGE, old.coverage); prior.set(SNAPSHOT, old.snapshot);
   const bytes = new Map<string, Buffer>();
-  const publicationBudget = new OperationBudget('artifact.publish');
+  const publicationBudget = operationBudget('artifact.publish');
   let total = 0;
   for (const [path, document] of docs) {
     recordLeaf(path);
     const original = oldBytes.get(path);
-    const result = original && isDeepStrictEqual(canonicalJson(prior.get(path)), canonicalJson(document)) ? original :
-      Buffer.from(serializePublishedYaml(document, managedArtifact(path), publicationBudget));
-    if ((total += result.length) > IMAGE_LIMIT) return limit('Proposed image bytes.');
+    const artifact = managedArtifact(path);
+    const scaled = publicationBudget.policy.scaled;
+    const codec = scaled ? {artifact, budget:publicationBudget} : undefined;
+    const result = original && isDeepStrictEqual(canonicalJson(prior.get(path), codec), canonicalJson(document, codec)) ? original :
+      Buffer.from(scaled && !hasCandidateWriter() ? serializeYaml(document, codec) :
+        serializePublishedYaml(document, artifact, publicationBudget));
+    total += result.length;
+    if (scaled) publicationBudget.check('transaction.image_set_bytes', total, 'lower_bound', 'SYNC_LIMIT', 'Proposed image bytes.');
+    else if (total > IMAGE_LIMIT) return limit('Proposed image bytes.');
     bytes.set(path, result);
   }
   return bytes;
@@ -322,6 +337,6 @@ export function validateRecordSet(records: LocatedRecord[]): LocatedRecord[] {
   return createKnowledgeIndex(records).all().sort((a, b) => compareText(a.path, b.path));
 }
 
-export function imageFingerprint(bytes: ReadonlyMap<string, Buffer>): Map<string, string> {
-  return new Map([...bytes].map(([path, body]) => [path, hashBytes(body)]));
+export function imageFingerprint(bytes: ReadonlyMap<string, Buffer>, hash: (body: Buffer) => string = hashBytes): Map<string, string> {
+  return new Map([...bytes].map(([path, body]) => [path, hash(body)]));
 }

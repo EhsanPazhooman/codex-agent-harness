@@ -1,5 +1,6 @@
 
 import { InfrastructureError } from '../infrastructure/errors';
+import { activeCandidateBudget, assertCandidateBinding } from '../resources/transaction-admission';
 import type { ProjectRoot } from '../infrastructure/paths';
 import { serializePublishedYaml } from '../infrastructure/yaml';
 import { createKnowledgeIndex } from '../knowledge';
@@ -13,6 +14,8 @@ import { INDEX, NEW, NEXT, OLD, RECOVERY_LOCK, WITNESS, TransactionBudget, Trans
 export async function publishIndexUnderLease(root: ProjectRoot, lock: SyncLock) {
   const lease = readIncrementalLease(lock);
   const files = new TransactionFiles(root,new TransactionBudget(),true);
+  const capacity = activeCandidateBudget();
+  if (capacity) files.enableV2();
   await incrementalFramework(files,lease.rootStat);
   if (!sameIdentity(files.fact(HARNESS) ?? uncertain(),lease.harnessStat) ||
       [PLAN,NEXT,RECOVERY_LOCK,OLD,NEW,WITNESS].some(path => files.fact(path))) return uncertain();
@@ -23,6 +26,7 @@ export async function publishIndexUnderLease(root: ProjectRoot, lock: SyncLock) 
   if (!await files.discover(SNAPSHOT)) return uncertain();
   const paths = await incrementalTargets(files);
   const old = await originalImages(files,paths);
+  if (capacity) assertCandidateBinding(root, old.model.snapshot.project_context, lease.rootStat, 'index');
   const originalIndex = old.originals.get(INDEX);
   const inputs = new Map(old.originals);
   inputs.delete(INDEX);

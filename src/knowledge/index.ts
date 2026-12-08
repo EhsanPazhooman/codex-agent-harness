@@ -1,3 +1,4 @@
+import { operationBudget } from '../resources/transaction-admission';
 import { types } from 'node:util';
 import { PREFIXES, type KnowledgeRecord, type RecordType } from '../contracts/models';
 import { validateKnowledgeWithSerializedSize } from '../validation/validator';
@@ -10,7 +11,7 @@ import type { RecordProjectionData } from '../context/topology-types';
 import { ownedEvidencePlan, type OwnedClaimPlan } from '../evidence/verification';
 import type { QueryBudget } from '../context/budget';
 import { reserve, reserveUnits } from '../context/selection-work';
-import { OperationBudget } from '../resources/budget';
+import type { OperationBudget } from '../resources/budget';
 import { resourceRegistry } from '../resources/policy';
 
 export interface LocatedRecord { path: string; record: KnowledgeRecord }
@@ -134,7 +135,7 @@ export function createKnowledgeIndex(entries: readonly LocatedRecord[], budget?:
 }
 /** Internal construction hook; the ordinary public index retains its existing behavior. */
 export function createKnowledgeIndexWithPreflight(entries: readonly LocatedRecord[], preflight?: (record: unknown) => void,
- budget = new OperationBudget('knowledge.index')): KnowledgeIndex {
+ budget = operationBudget('knowledge.index')): KnowledgeIndex {
  if(!Array.isArray(entries) || types.isProxy(entries) || Object.getPrototypeOf(entries)!==Array.prototype)return invalid();
  const charge = (id: 'knowledge.records' | 'knowledge.canonical_bytes' | 'knowledge.path_bytes', amount: number) =>
   budget.charge(id, amount, 'KNOWLEDGE_LIMIT', 'Knowledge collection exceeds its limit.');

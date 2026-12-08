@@ -1,6 +1,8 @@
 ﻿import { isKnownExotic } from '../context/exotic';
 import { isWellFormedText } from '../contracts/identities';
 import { InfrastructureError } from '../infrastructure/errors';
+import { activeCandidateBudget } from '../resources/transaction-admission';
+import { candidateKnowledgeRecords } from '../resources/policy';
 
 export const invalid = (): never => { throw new InfrastructureError('INVALID_CONTRACT', 'Invalid bootstrap candidate input.'); };
 export const limit = (): never => { throw new InfrastructureError('BOOTSTRAP_LIMIT', 'Bootstrap candidate exceeds a resource limit.'); };
@@ -60,7 +62,11 @@ export function capture(input: unknown, maximumBytes = 24 * 1024 * 1024, maximum
    }
    const descriptor = Object.getOwnPropertyDescriptor(value, key);
    if (!descriptor || !descriptor.enumerable || !Object.hasOwn(descriptor, 'value')) return invalid();
-   const nextLimit = depth === 0 && (key === 'records' || key === 'requirementApprovals') ? 1000 :
+   if (depth === 0 && key === 'records' && Array.isArray(descriptor.value) && !isKnownExotic(descriptor.value)) {
+    activeCandidateBudget()?.checkCeiling('knowledge.records', candidateKnowledgeRecords, descriptor.value.length,
+     'exact', 'KNOWLEDGE_LIMIT', 'Candidate Knowledge model records.');
+   }
+   const nextLimit = depth === 0 && (key === 'records' || key === 'requirementApprovals') ? candidateKnowledgeRecords :
     depth === 0 && key === 'reviews' ? 10000 : depth === 2 && key === 'decisions' ? 10 : maximumVisits;
    const child = visit(descriptor.value, depth + 1, nextLimit);
    if (array) {

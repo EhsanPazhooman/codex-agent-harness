@@ -15,7 +15,7 @@ const invalid = (): never => {
 /** Experimental reader for a single known wide sequence. No fragment escapes before complete verification. */
 export function parseCanonicalBatches(text: string, codec: ArtifactCodec): JsonValue {
   const {artifact, budget} = codec;
-  if (!budget.policy.laboratory || !Object.hasOwn(collection, artifact)) return invalid();
+  if (!budget.policy.scaled || !Object.hasOwn(collection, artifact)) return invalid();
   const key = collection[artifact as keyof typeof collection];
   const expectedKey = JSON.stringify(key);
   const message = 'YAML exceeds the bounded materialization envelope.';

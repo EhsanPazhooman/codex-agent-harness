@@ -1,3 +1,4 @@
+import { operationBudget } from '../resources/transaction-admission';
 import { graphArtifact, validateGraphDocument, validateGraphForPersistence, PersistenceLimitError } from '../validation/validator';
 import { makeIdentity, parseIdentity } from '../contracts/identities';
 import { permitsEndpoints, type GraphDocument } from '../contracts/relations';
@@ -6,7 +7,7 @@ import { preflightStructure } from './preflight';
 import { serializeYaml } from '../infrastructure/yaml';
 import { InfrastructureError } from '../infrastructure/errors';
 import { isOwnedNodeIndex, nodeIndexBudget, type NodeIndex } from './nodes';
-import { OperationBudget } from '../resources/budget';
+import type { OperationBudget } from '../resources/budget';
 import { ResourceLimitError, type ResourceDiagnostic } from '../resources/policy';
 
 export type GraphValidationResult = { ok: true; graph: ValidatedGraph } | { ok: false; diagnostics: readonly { code: string }[] };
@@ -37,10 +38,10 @@ export function validateGraphReferences(input: unknown, origin: Origin, nodes: N
  budget?: OperationBudget): GraphValidationResult {
  if (!isOwnedNodeIndex(nodes) || (origin !== 'semantic_review' && origin !== 'structural_analysis')) return {ok:false,diagnostics:[{code:'INVALID_CONTRACT'}]};
  const laboratory = nodeIndexBudget(nodes);
- budget = laboratory ?? budget ?? new OperationBudget('artifact.validate');
+ budget = laboratory ?? budget ?? operationBudget('artifact.validate');
  let document: GraphDocument;
  if (!laboratory) try {
-  if (!budget.policy.laboratory) preflightStructure(input, undefined, graphArtifact(origin), budget);
+  if (!budget.policy.scaled) preflightStructure(input, undefined, graphArtifact(origin), budget);
   serializeYaml(input, {artifact: graphArtifact(origin), budget: budget.child('artifact.serialize')});
  }
  catch (error) {

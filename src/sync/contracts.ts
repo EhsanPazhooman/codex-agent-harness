@@ -1,7 +1,10 @@
 import type { ProjectContext } from '../contracts/snapshot';
 import { InfrastructureError } from '../infrastructure/errors';
 import { MAX_FILE_BYTES } from '../infrastructure/filesystem';
-import { serializeYaml } from '../infrastructure/yaml';
+import { canonicalJson, serializeYaml, type ArtifactCodec } from '../infrastructure/yaml';
+import { candidateImageSetLimit, candidateRecoveryPolicy } from '../resources/policy';
+import { type OperationBudget } from '../resources/budget';
+import { encodeRecoveryJournal, journalCodec } from './recovery-codec';
 import { validateProjectContext } from '../source/snapshot';
 import { schemaRegistry } from '../validation/registry';
 import { capture, invalid, limit } from './intake';
@@ -27,7 +30,8 @@ interface FileImage { sha256: string; size_bytes: number }
 interface PlanEntry { path: string; before: FileImage | null; after: FileImage | null }
 interface PlanDirectory { path: string; before_identity: LocalIdentity | null }
 export interface RecoveryPlan {
-  schema_version: 1;
+  schema_version: 1 | 2;
+  policy_identity?: string;
   transaction_id: string;
   mode: 'bootstrap' | 'sync';
   root_identity: LocalIdentity;
@@ -44,22 +48,22 @@ export interface RecoveryPlan {
 
 export const UINT64_MAX = (1n << 64n) - 1n;
 const IMAGE_TOTAL_MAX = 24 * 1024 * 1024;
-type Asset = 'sync-lock' | 'sync-state' | 'recovery-plan';
+type Asset = 'sync-lock' | 'sync-state' | 'recovery-plan' | 'recovery-plan-v2';
 
-function document<T>(name: Asset, input: unknown, preSchema?: (value: Record<string, unknown>) => void): T {
-  const value = capture(input);
+function document<T>(name: Asset, input: unknown, preSchema?: (value: Record<string, unknown>) => void, codec?: ArtifactCodec): T {
+  const value = codec ? canonicalJson(input, codec) : capture(input);
   if (!value || typeof value !== 'object' || Array.isArray(value)) return invalid();
   const fields = value as Record<string, unknown>;
   preSchema?.(fields);
   const version = fields.schema_version;
-  if (typeof version === 'number' && Number.isSafeInteger(version) && version !== 1) {
+  if (!codec && typeof version === 'number' && Number.isSafeInteger(version) && version !== 1) {
     fields.schema_version = 1;
     if (schemaRegistry().validateSchemaOnly(name, fields)) {
       throw new InfrastructureError('UNSUPPORTED_SCHEMA_VERSION', 'Unsupported sync metadata version.');
     }
     return invalid();
   }
-  if (!schemaRegistry().validateSchemaOnly(name, fields)) return invalid();
+  if (!schemaRegistry().validateSchemaOnly(name, fields, codec)) return invalid();
   return fields as T;
 }
 
@@ -93,7 +97,7 @@ export function validateSyncState(input: unknown): SyncState {
   return persistable(value);
 }
 
-function checkImageBounds(fields: Record<string, unknown>): void {
+function checkImageBounds(fields: Record<string, unknown>, version: 1 | 2, budget?: OperationBudget): void {
   if (!Array.isArray(fields.entries)) return;
   for (const side of ['before', 'after'] as const) {
     let total = 0;
@@ -103,15 +107,22 @@ function checkImageBounds(fields: Record<string, unknown>): void {
       if (!image || typeof image !== 'object' || Array.isArray(image)) continue;
       const size = (image as Record<string, unknown>).size_bytes;
       if (typeof size !== 'number' || !Number.isSafeInteger(size) || size < 0) continue;
-      if (size > MAX_FILE_BYTES) return limit('Plan file image bytes.');
+      if (version === 2) journalCodec(budget).budget.check('storage.transaction_image.bytes', size, 'exact', 'SYNC_LIMIT', 'Plan file image bytes.');
+      else if (size > MAX_FILE_BYTES) return limit('Plan file image bytes.');
       total += size;
-      if (total > IMAGE_TOTAL_MAX) return limit(side === 'before' ? 'Total old image bytes.' : 'Total new image bytes.');
+      if (total > (version === 2 ? candidateImageSetLimit : IMAGE_TOTAL_MAX)) {
+        return limit(side === 'before' ? 'Total old image bytes.' : 'Total new image bytes.');
+      }
     }
   }
 }
 
-export function validateRecoveryPlan(input: unknown): RecoveryPlan {
-  const value = document<RecoveryPlan>('recovery-plan', input, checkImageBounds);
+export function validateRecoveryPlan(input: unknown, version: 1 | 2 = 1, budget?: OperationBudget): RecoveryPlan {
+  const expanded = version === 2;
+  const codec = expanded ? journalCodec(budget) : undefined;
+  const value = document<RecoveryPlan>(expanded ? 'recovery-plan-v2' : 'recovery-plan', input,
+    fields => checkImageBounds(fields, version, codec?.budget), codec);
+  if (expanded && value.policy_identity !== candidateRecoveryPolicy().identity) return invalid();
   identity(value.root_identity);
   value.project_context = validateProjectContext(value.project_context);
   if (!value.approval_reason.trim()) return invalid();
@@ -159,6 +170,10 @@ export function validateRecoveryPlan(input: unknown): RecoveryPlan {
     if (requiredDirectories.has(directory)) continue;
     if (value.mode !== 'bootstrap' || !BOOTSTRAP_DIRECTORIES.includes(directory) ||
         (parentOf(directory) && !directories.has(parentOf(directory)))) return invalid();
+  }
+  if (expanded) {
+    encodeRecoveryJournal(value, 2, false, codec?.budget);
+    return value;
   }
   return persistable(value);
 }

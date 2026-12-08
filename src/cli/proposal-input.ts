@@ -3,19 +3,25 @@ import { addAbortSignal, type Readable } from 'node:stream';
 import { isWellFormedText } from '../contracts/identities';
 import { hashBytes } from '../infrastructure/hashing';
 import { InfrastructureError } from '../infrastructure/errors';
+import { activeCandidateBudget } from '../resources/transaction-admission';
 
 export const WIRE_LIMIT = 32 * 1024 * 1024;
 
 function fail(code: string): never { throw new InfrastructureError(code, 'Proposal input rejected.'); }
 
 export function parseProposal(text: string): unknown {
+  const capacity = activeCandidateBudget();
   let at = 0;
   let visits = 0;
   const spaces = /[ \t\r\n]*/y;
   const scalar = /(?:true|false|null|-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?)/y;
   const invalid = () => fail('INVALID_PROPOSAL');
   function space() { spaces.lastIndex = at; spaces.exec(text); at = spaces.lastIndex; }
-  function visit() { if (++visits > 250000) fail('PROPOSAL_STRUCTURE_LIMIT'); }
+  function visit() {
+    visits++;
+    if (capacity) capacity.check('proposal.nodes', visits, 'lower_bound', 'PROPOSAL_STRUCTURE_LIMIT', 'Proposal structure exceeds capacity.');
+    else if (visits > 250000) fail('PROPOSAL_STRUCTURE_LIMIT');
+  }
   function string(): string {
     if (text[at] !== '"') return invalid();
     const start = at++;
@@ -78,11 +84,13 @@ export function parseProposal(text: string): unknown {
 export async function readProposal(input: Readable & {isTTY?: boolean}, signal: AbortSignal) {
   if (input.isTTY) return fail('PROPOSAL_TTY');
   const chunks: Buffer[] = [];
+  const capacity = activeCandidateBudget();
   let size = 0;
   try {
     for await (const chunk of addAbortSignal(signal, input)) {
       if (!Buffer.isBuffer(chunk)) return fail('PROPOSAL_READ_FAILURE');
-      if (chunk.length > WIRE_LIMIT - size) return fail('PROPOSAL_WIRE_LIMIT');
+      if (capacity) capacity.check('proposal.wire_bytes', size + chunk.length, 'lower_bound', 'PROPOSAL_WIRE_LIMIT', 'Proposal wire bytes exceed capacity.');
+      else if (chunk.length > WIRE_LIMIT - size) return fail('PROPOSAL_WIRE_LIMIT');
       if (chunk.length) chunks.push(chunk);
       size += chunk.length;
     }

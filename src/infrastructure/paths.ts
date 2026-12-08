@@ -68,7 +68,7 @@ export class DirectoryObservationIndex {
   #directories = new Map<string, DirectoryListing>();
   #accounting?: DirectoryAccounting;
   constructor(accounting?: DirectoryAccounting) {
-    if (accounting && !accounting.budget.policy.laboratory) {
+    if (accounting && !accounting.budget.policy.scaled) {
       throw new InfrastructureError('INVALID_RESOURCE_POLICY', 'Directory accounting requires a laboratory policy.');
     }
     this.#accounting = accounting && {...accounting};

@@ -11,7 +11,9 @@ import { verifyManagedArtifacts } from '../sync/bootstrap-transaction';
 import { IMAGE_LIMIT } from '../sync/incremental-model';
 import { BOOTSTRAP_DIRECTORIES, HARNESS, REQUIRED_OUTPUTS, SNAPSHOT, STATE, recordLeaf } from '../sync/paths';
 import { TransactionBudget, TransactionFiles, decodeYaml } from '../sync/transaction-fs';
-import { validateSourceSnapshotForPersistence } from '../source/snapshot';
+import { validateSourceSnapshot, validateSourceSnapshotForPersistence } from '../source/snapshot';
+import { activeCandidateBudget } from '../resources/transaction-admission';
+import { candidateImageSetLimit, candidateKnowledgeRecords } from '../resources/policy';
 
 export function reject(code: string): never { throw new InfrastructureError(code, 'Project observation failed.'); }
 
@@ -30,6 +32,8 @@ export async function observeProject(root: ProjectRoot) {
   const identity = await lstat(root.canonical, {bigint:true});
   const state = await clearState(root);
   const files = new TransactionFiles(root, new TransactionBudget());
+  const capacity = activeCandidateBudget();
+  if (capacity) files.enableV2();
   await files.directory('', identity);
   await files.directory(HARNESS);
   await files.discover(STATE);
@@ -42,7 +46,9 @@ export async function observeProject(root: ProjectRoot) {
   if (state && !snapshotFile) reject('INCOMPLETE_MODEL');
   const raw = new Map<string, Buffer>();
   if (snapshotFile) raw.set(SNAPSHOT, await files.read(SNAPSHOT));
-  const snapshot = snapshotFile ? validateSourceSnapshotForPersistence(decodeYaml(raw.get(SNAPSHOT)!, 'snapshot')) : null;
+  const snapshot = snapshotFile ? (capacity
+    ? validateSourceSnapshot(decodeYaml(raw.get(SNAPSHOT)!, 'snapshot', capacity), capacity)
+    : validateSourceSnapshotForPersistence(decodeYaml(raw.get(SNAPSHOT)!, 'snapshot'))) : null;
   await files.verify();
   async function readConfig() {
     await check();
@@ -68,7 +74,11 @@ export async function observeProject(root: ProjectRoot) {
         if (BOOTSTRAP_DIRECTORIES.includes(path)) continue;
         if (recordLeaf(path)) {
           pathBytes += Buffer.byteLength(path);
-          if (++records > KNOWLEDGE_MAX_RECORDS || pathBytes > INDEX_MAX_PATH_BYTES) reject('KNOWLEDGE_LIMIT');
+          records++;
+          if (capacity) {
+            capacity.checkCeiling('knowledge.records', candidateKnowledgeRecords, records, 'lower_bound', 'KNOWLEDGE_LIMIT', 'Managed Knowledge model records.');
+            capacity.requireHeadroom('knowledge.path_bytes', pathBytes, 'KNOWLEDGE_LIMIT', 'Managed Knowledge path bytes.');
+          } else if (records > KNOWLEDGE_MAX_RECORDS || pathBytes > INDEX_MAX_PATH_BYTES) reject('KNOWLEDGE_LIMIT');
           paths.add(path);
         }
       }
@@ -79,9 +89,9 @@ export async function observeProject(root: ProjectRoot) {
       if (path === SNAPSHOT) continue;
       const stat = await files.discover(path);
       if (!stat) reject('INCOMPLETE_MODEL');
-      if (stat.size > BigInt(MAX_FILE_BYTES)) reject('FILE_TOO_LARGE');
+      if (stat.size > BigInt(files.imageLimit)) reject('FILE_TOO_LARGE');
       total += Number(stat.size);
-      if (total > IMAGE_LIMIT) reject('SYNC_LIMIT');
+      if (total > (capacity ? candidateImageSetLimit : IMAGE_LIMIT)) reject('SYNC_LIMIT');
       if (path.startsWith('project-knowledge/') && path !== 'project-knowledge/graph/relationships.yaml') {
         knowledge += Number(stat.size);
         if (knowledge > KNOWLEDGE_MAX_BYTES) reject('KNOWLEDGE_LIMIT');

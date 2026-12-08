@@ -1,6 +1,6 @@
 import * as fs from 'node:fs/promises';
 import type { OperationBudget } from '../resources/budget';
-import { ResourceLimitError, type ResourceId } from '../resources/policy';
+import { isCandidatePolicy, ResourceLimitError, type ResourceId } from '../resources/policy';
 import { InfrastructureError } from '../infrastructure/errors';
 import type { Stats } from 'node:fs';
 import { resolveProjectRoot, resolveRelative, normalizeRelative, DirectoryObservationIndex, type ProjectRoot } from '../infrastructure/paths';
@@ -64,7 +64,7 @@ export async function scanSourceInventory(callerRoot: ProjectRoot, inputScope: S
   await rootDirectory(root).catch(() => { throw new InfrastructureError('INVALID_PROJECT_ROOT', 'Project root changed or is inaccessible.'); });
   const rootIdentity = await fs.lstat(root.canonical).catch(() => { throw new InfrastructureError('INVALID_PROJECT_ROOT', 'Project root changed or is inaccessible.'); });
   await rootDirectory(root, rootIdentity);
-  const directoryIndex = new DirectoryObservationIndex(budget?.policy.laboratory ? {budget,phase:'discovery'} : undefined);
+  const directoryIndex = new DirectoryObservationIndex(budget?.policy.scaled ? {budget,phase:'discovery'} : undefined);
   try {
     return await scanDirectories(root,scope,rootIdentity,hooks,directoryIndex,budget);
   } finally {
@@ -75,7 +75,7 @@ export async function scanSourceInventory(callerRoot: ProjectRoot, inputScope: S
 async function scanDirectories(root: ProjectRoot, scope: ReturnType<typeof canonicalSourceScope>, rootIdentity: Stats,
   hooks: InventoryHooks, directoryIndex: DirectoryObservationIndex, budget?: OperationBudget): Promise<SourceInventory> {
   const charge = (id: ResourceId, amount: number) => {
-    if (budget?.policy.laboratory) budget.charge(id, amount, 'INVENTORY_LIMIT', 'Laboratory discovery exceeds its resource limit.');
+    if (budget?.policy.scaled) budget.charge(id, amount, 'INVENTORY_LIMIT', 'Laboratory discovery exceeds its resource limit.');
   };
   const exclusions: ExclusionSummary = { mandatory: 0, development: 0, configured: 0, not_included: 0, binary: 0, unsafe: 0, linked: 0, nonregular: 0 };
   const files: SourceFileObservation[] = []; const issues: DiscoveryIssue[] = [];
@@ -127,14 +127,14 @@ async function scanDirectories(root: ProjectRoot, scope: ReturnType<typeof canon
     }
     const foldedCounts = new Map<string, number>();
     for (const name of names) foldedCounts.set(name.toLowerCase(), (foldedCounts.get(name.toLowerCase()) ?? 0) + 1);
-    for (const name of names) {
+    async function visit(name: string): Promise<string | undefined> {
       const identity = dir ? `${dir}/${name}` : name;
       try { normalizeRelative(identity); if (!isWellFormedText(identity)) throw new Error(); }
-      catch { exclusions.unsafe++; issues.push({code:'unsafe_path', ...(dir ? {path:dir} : {})}); continue; }
+      catch { exclusions.unsafe++; issues.push({code:'unsafe_path', ...(dir ? {path:dir} : {})}); return; }
       const decision = sourceDecision(identity, scope);
-      if (decision.reason === 'mandatory security exclusion') { exclusions.mandatory++; continue; }
-      if (decision.reason === 'development exclusion') { exclusions.development++; continue; }
-      if ((foldedCounts.get(name.toLowerCase()) ?? 0) > 1) { issues.push({code:'case_collision', ...(dir ? {path:dir} : {})}); continue; }
+      if (decision.reason === 'mandatory security exclusion') { exclusions.mandatory++; return; }
+      if (decision.reason === 'development exclusion') { exclusions.development++; return; }
+      if ((foldedCounts.get(name.toLowerCase()) ?? 0) > 1) { issues.push({code:'case_collision', ...(dir ? {path:dir} : {})}); return; }
       let stat;
       try {
         await rootDirectory(root, rootIdentity);
@@ -145,14 +145,14 @@ async function scanDirectories(root: ProjectRoot, scope: ReturnType<typeof canon
       catch (error) {
         await rootDirectory(root, rootIdentity);
         if (error instanceof InfrastructureError && error.code === 'INVALID_PROJECT_ROOT') throw error;
-        if (error instanceof InfrastructureError && error.code === 'SYMLINK_REJECTED') { exclusions.linked++; continue; }
-        issues.push({code:'entry_unresolved', path:identity}); continue;
+        if (error instanceof InfrastructureError && error.code === 'SYMLINK_REJECTED') { exclusions.linked++; return; }
+        issues.push({code:'entry_unresolved', path:identity}); return;
       }
-      if (stat.isSymbolicLink()) { exclusions.linked++; continue; }
-      if (stat.isDirectory()) { pending.push(identity); continue; }
-      if (!stat.isFile()) { exclusions.nonregular++; continue; }
-      if (!decision.allowed) { if (decision.reason === 'configured exclusion') exclusions.configured++; else exclusions.not_included++; continue; }
-      if (isBinary(Buffer.alloc(0), identity)) { exclusions.binary++; continue; }
+      if (stat.isSymbolicLink()) { exclusions.linked++; return; }
+      if (stat.isDirectory()) { return identity; }
+      if (!stat.isFile()) { exclusions.nonregular++; return; }
+      if (!decision.allowed) { if (decision.reason === 'configured exclusion') exclusions.configured++; else exclusions.not_included++; return; }
+      if (isBinary(Buffer.alloc(0), identity)) { exclusions.binary++; return; }
       const entry: SourceFileObservation = {path:identity, language:classifySource(identity), read_status:'unresolved'};
       if (Number.isSafeInteger(stat.size) && stat.size >= 0) entry.size_bytes = stat.size;
       try {
@@ -167,7 +167,7 @@ async function scanDirectories(root: ProjectRoot, scope: ReturnType<typeof canon
         if (error instanceof ResourceLimitError) throw error;
         const code = (error as NodeJS.ErrnoException)?.code;
         if (code === 'INVALID_PROJECT_ROOT') throw error;
-        if (code === 'BINARY_SOURCE') { exclusions.binary++; continue; }
+        if (code === 'BINARY_SOURCE') { exclusions.binary++; return; }
         if (code === 'FILE_TOO_LARGE') entry.read_status = 'oversized';
         else if (code === 'FILE_NOT_FOUND' || code === 'ENOENT') entry.read_status = (await confirmedMissing(root, identity, rootIdentity, directoryIndex.laboratory ? directoryIndex : undefined)) ? 'disappeared' : 'unresolved';
         else if (code === 'FILE_READ_FAILURE' || code === 'EACCES' || code === 'EPERM') entry.read_status = 'unreadable';
@@ -175,6 +175,22 @@ async function scanDirectories(root: ProjectRoot, scope: ReturnType<typeof canon
       }
       charge('discovery.rows',1);
       files.push(entry);
+    }
+
+    // Keep every guard and content read. Pipeline independent entries within
+    // this directory, and drain the batch before propagating a failure.
+    const width = budget && isCandidatePolicy(budget.policy) && !hooks.beforeRead && !hooks.beforeEnumerate ? 4 : 1;
+    for (let offset = 0; offset < names.length; offset += width) {
+      if (width === 1) {
+        const child = await visit(names[offset]);
+        if (child) pending.push(child);
+      } else {
+        const results = await Promise.allSettled(names.slice(offset, offset + width).map(visit));
+        for (const result of results) {
+          if (result.status === 'rejected') throw result.reason;
+          if (result.value) pending.push(result.value);
+        }
+      }
     }
   }
   files.sort((a,b) => compare(a.path,b.path));

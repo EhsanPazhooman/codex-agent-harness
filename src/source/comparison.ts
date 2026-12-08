@@ -7,6 +7,7 @@ import { validateProjectContext, validateSourceSnapshot } from './snapshot';
 import { validateSourceInventory } from './state-validation';
 import { scanSourceInventory, type InventoryHooks } from './inventory';
 import { captureRoot, checkRoot, probeAbsence } from './absence';
+import { activeCandidateBudget } from '../resources/transaction-admission';
 
 export type ChangeKind = 'added' | 'modified' | 'unchanged' | 'deleted' | 'unresolved';
 export interface SourceChange { path: string; kind: ChangeKind; reason: string; old_hash?: string; new_hash?: string }
@@ -17,6 +18,17 @@ function hasRelevantGap(inventory: SourceInventory, path: string): boolean {
 }
 /** Baseline null is explicitly no baseline; invalid or inaccessible baseline must not be passed as null. */
 export async function compareSourceSnapshot(callerRoot: ProjectRoot, inputScope: SourceScope, inputContext: unknown, inputBaseline: unknown | null, hooks: InventoryHooks = {}): Promise<SourceComparison> {
+ return compare(callerRoot, inputScope, inputContext, inputBaseline, hooks);
+}
+
+/** Reuse the inventory returned by the lease-held source verifier in the same observation. */
+export async function compareReobservedSource(callerRoot: ProjectRoot, inventory: SourceInventory, context: ProjectContext,
+ baseline: SourceSnapshot): Promise<SourceComparison> {
+ return compare(callerRoot, inventory.scope, context, baseline, {}, inventory);
+}
+
+async function compare(callerRoot: ProjectRoot, inputScope: SourceScope, inputContext: unknown, inputBaseline: unknown | null,
+ hooks: InventoryHooks, reobserved?: SourceInventory): Promise<SourceComparison> {
  const scope = canonicalSourceScope(inputScope); const context: ProjectContext = validateProjectContext(inputContext);
  const baseline: SourceSnapshot | null = inputBaseline === null ? null : validateSourceSnapshot(inputBaseline);
  const session = await captureRoot(callerRoot);
@@ -25,7 +37,7 @@ export async function compareSourceSnapshot(callerRoot: ProjectRoot, inputScope:
   if (baseline.scope_fingerprint !== sourceScopeFingerprint(scope)) return {status:'rereview_required', reason:'scope_changed', discovery_incomplete:null, changes:[]};
   if (baseline.project_context.project_id !== context.project_id || baseline.project_context.branch === null || context.branch === null || baseline.project_context.branch !== context.branch)
    return {status:'rereview_required', reason:'project_context_changed_or_unknown', discovery_incomplete:null, changes:[]};
-  const inventory: SourceInventory = validateSourceInventory(await scanSourceInventory(session.root, scope, hooks));
+  const inventory = reobserved ?? validateSourceInventory(await scanSourceInventory(session.root, scope, hooks, activeCandidateBudget()));
   await checkRoot(session.root, session.identity);
   const old = new Map(baseline.files.map(f => [f.path, f])); const current = new Map(inventory.files.map(f => [f.path, f]));
   const paths = [...new Set([...old.keys(), ...current.keys()])].sort(); const changes: SourceChange[] = [];

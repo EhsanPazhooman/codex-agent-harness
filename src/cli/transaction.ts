@@ -13,6 +13,8 @@ import { render, success } from './results';
 import { readProposal } from './proposal-input';
 import type { TransactionCommand } from './transaction-arguments';
 import type { CliResult } from '../types';
+import { activeCandidateBudget, withCandidateTransaction } from '../resources/transaction-admission';
+import { completeReportBytes, writeCompleteReport } from './complete-report';
 
 const limit = 17 * 1024 * 1024;
 type Output = {stdout:string; stderr:string; ok:boolean};
@@ -46,6 +48,26 @@ async function requireSnapshot(root: ProjectRoot, identity: Awaited<ReturnType<t
 }
 
 export async function runTransaction(command: TransactionCommand, json: boolean): Promise<Output> {
+  if (command.kind === 'index' && command.context && command.root) {
+    try {
+      const root = await resolveProjectRoot(command.root);
+      return await withCandidateTransaction(root, command.context, 'index', () => executeTransaction(command, json));
+    } catch (error) {
+      return transactionOutput(readFailure(error), json, '');
+    }
+  }
+  if ((command.kind === 'prepare' || command.kind === 'apply') && command.candidate && command.root) {
+    try {
+      const root = await resolveProjectRoot(command.root);
+      return await withCandidateTransaction(root, command.context, command.mode, () => executeTransaction(command, json));
+    } catch (error) {
+      return transactionOutput(readFailure(error), json, '');
+    }
+  }
+  return executeTransaction(command, json);
+}
+
+async function executeTransaction(command: TransactionCommand, json: boolean): Promise<Output> {
   const interrupts = new AbortController();
   const interrupt = () => interrupts.abort();
   process.on('SIGINT',interrupt);
@@ -69,7 +91,8 @@ export async function runTransaction(command: TransactionCommand, json: boolean)
       const inspection = handle.report();
       await boundary();
       if (!inspection.actions.length) fail(inspection.diagnostics[0]?.code ?? 'RECOVERY_REQUIRED');
-      const approvalFingerprint = fingerprint(['ip13-cli-recovery-v1',command.mode,rootBinding,inspection.fingerprint]);
+      const approvalFingerprint = fingerprint([inspection.journalVersion === 2 ? 'ip20-cli-recovery-v2' : 'ip13-cli-recovery-v1',
+        command.mode,rootBinding,inspection.fingerprint]);
       if (!command.decision) return publish(success({
         mode:command.mode, approvalRequired:true, inspection, approvalFingerprint,
       },[{code:'RECOVERY_INSPECTION_ONLY',message:'Inspection performed no recovery. The caller must confirm quiescence.'}]),
@@ -98,19 +121,41 @@ export async function runTransaction(command: TransactionCommand, json: boolean)
         'Derived index (' + index.records + ' records) ' + (index.changed ? 'rebuilt.' : 'already current for the stored model.'));
     }
     const options = command.configPath ? {configPath:command.configPath} : undefined;
-    function preparation<T>(work: Work, report: T) {
-      return publish(success({mode:work.mode,approvalRequired:true,baselineAccepted:false,synced:false,
-        lockHeld:false,preparation:report},[{code:'PREPARATION_ONLY',message:'This observation grants no approval. No lease remains held for review.'}]),
-        'Prepared ' + work.mode + ' observation. Submit the complete proposal to apply --preview for review.');
+    async function preparation<T>(work: Work, report: T) {
+      const result = success({mode:work.mode,approvalRequired:true,baselineAccepted:false,synced:false,
+        lockHeld:false,preparation:report},[{code:'PREPARATION_ONLY',message:'This observation grants no approval. No lease remains held for review.'}]);
+      if (work.reportFile) return reportDelivery(work.reportFile, completeReportBytes(result));
+      const summary = 'Prepared ' + work.mode + ' observation. Submit the complete proposal to apply --preview for review.';
+      if (work.candidate) {
+        const bytes = completeReportBytes(result, limit);
+        return {...(json ? {stdout:bytes.toString(),stderr:''} : render(result,false,() => summary)),ok:true};
+      }
+      return publish(result, summary);
     }
-    function receipt(work: Apply, input: Proposal, candidate: {fingerprint:string}) {
-      const approvalFingerprint = fingerprint(['ip13-cli-apply-v1',work.mode,rootBinding,
+    async function reportDelivery(path: string, bytes: Buffer) {
+      const reportFile = await writeCompleteReport(root, path, bytes);
+      return publish(success({reportFile}, [{code:'COMPLETE_REPORT_FILE', message:'Read and verify the complete report file.'}]),
+        'Complete report written to ' + reportFile.path + '. SHA-256 ' + reportFile.sha256 + '.');
+    }
+    async function receipt(work: Apply, input: Proposal, candidate: {fingerprint:string}) {
+      const policy = activeCandidateBudget()?.policy;
+      const approvalFingerprint = fingerprint(policy
+        ? ['ip20-cli-apply-v2',2,policy.identity,work.mode,rootBinding,
+          [work.context.project_id,work.context.branch],work.configPath ?? null,input.proposalSha256,work.status,candidate.fingerprint]
+        : ['ip13-cli-apply-v1',work.mode,rootBinding,
         [work.context.project_id,work.context.branch],work.configPath ?? null,input.proposalSha256,work.status,candidate.fingerprint]);
       const result = success({schema_version:1,mode:work.mode,requestedStatus:work.status,
         approvalRequired:true,baselineAccepted:false,synced:false,lockHeld:false,
         proposalSha256:input.proposalSha256,coreFingerprint:candidate.fingerprint,approvalFingerprint,candidate},
       [{code:'PREVIEW_ONLY',message:'Review the candidate and replay the exact proposal bytes with explicit approval.'}]);
-      const output = transactionOutput(result,true,'');
+      if (work.reportFile) return {approvalFingerprint, output:await reportDelivery(work.reportFile, completeReportBytes(result))};
+      if (work.approval && policy) {
+        completeReportBytes(result);
+        return {approvalFingerprint, output:undefined};
+      }
+      const output = policy
+        ? {stdout:completeReportBytes(result, limit).toString(),stderr:'',ok:true}
+        : transactionOutput(result,true,'');
       return {approvalFingerprint, output:json ? output : {...render(result,false,() =>
         'Preview (' + work.mode + ', ' + work.status + '). Approval fingerprint: ' + approvalFingerprint +
         '. Replay the exact proposal bytes with explicit approval. No baseline accepted.'),ok:true}};
@@ -122,10 +167,10 @@ export async function runTransaction(command: TransactionCommand, json: boolean)
       if (command.kind === 'prepare') return preparation(command,owner.report());
       const candidate = await validateBootstrapCandidate(owner,proposal!.data);
       const report = candidate.report();
-      const viewed = receipt(command,proposal!,report);
+      const viewed = await receipt(command,proposal!,report);
       await clearState(root);
       await boundary();
-      if (!command.approval) return viewed.output;
+      if (!command.approval) return viewed.output!;
       if (command.approval.fingerprint !== viewed.approvalFingerprint) fail('APPROVAL_MISMATCH');
       const approved = authorizeBootstrapCandidate(candidate,{fingerprint:report.fingerprint,reason:command.approval.reason});
       const applied = await sync.applyBootstrap(approved);
@@ -141,14 +186,14 @@ export async function runTransaction(command: TransactionCommand, json: boolean)
     let output: Output;
     try {
       checkSignal();
-      if (command.kind === 'prepare') output = preparation(command,owner.report());
+      if (command.kind === 'prepare') output = await preparation(command,owner.report());
       else {
         const candidate = await sync.validateSyncCandidate(owner,proposal!.data as sync.SyncCandidateInput);
         const report = candidate.report();
         if (command.status === 'synced' && !report.syncedEligible) fail('SYNCED_INELIGIBLE');
-        const viewed = receipt(command,proposal!,report);
+        const viewed = await receipt(command,proposal!,report);
         await boundary();
-        if (!command.approval) output = viewed.output;
+        if (!command.approval) output = viewed.output!;
         else {
           if (command.approval.fingerprint !== viewed.approvalFingerprint) fail('APPROVAL_MISMATCH');
           const approval = sync.authorizeSyncCandidate(candidate,{fingerprint:report.fingerprint,

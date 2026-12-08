@@ -50,7 +50,7 @@ export class TestRecognition {
    if(!ts.isImportDeclaration(statement)||!ts.isStringLiteral(statement.moduleSpecifier))continue;
    const module=statement.moduleSpecifier.text,clause=statement.importClause;
    if(!clause||clause.isTypeOnly||(module!=='node:test'&&module!=='vitest'))continue;
-   const admit=(node:ts.Identifier)=>{const name=node.text;this.chargeName(name);this.budget.testBindings=this.budget.operation?.policy.laboratory?chargeAnalysis('analysis.test_bindings',this.budget.testBindings??0,1,this.budget.operation):(this.budget.testBindings??0)+1;if((this.budget.pendingTestBindings=(this.budget.pendingTestBindings??0)+1)>(this.budget.operation?.limit('analysis.test_bindings')??resourceRegistry['analysis.test_bindings'].legacy))limit();this.bindingFacts++;if(!this.bindings.has(name)&&this.bindings.size>=(this.budget.operation?.limit('analysis.test_bindings')??resourceRegistry['analysis.test_bindings'].legacy))limit();if(this.bindings.has(name))this.markConflict(node);this.bindings.set(name,(this.bindings.get(name)??0)+1)};
+   const admit=(node:ts.Identifier)=>{const name=node.text;this.chargeName(name);this.budget.testBindings=this.budget.operation?.policy.scaled?chargeAnalysis('analysis.test_bindings',this.budget.testBindings??0,1,this.budget.operation):(this.budget.testBindings??0)+1;if((this.budget.pendingTestBindings=(this.budget.pendingTestBindings??0)+1)>(this.budget.operation?.limit('analysis.test_bindings')??resourceRegistry['analysis.test_bindings'].legacy))limit();this.bindingFacts++;if(!this.bindings.has(name)&&this.bindings.size>=(this.budget.operation?.limit('analysis.test_bindings')??resourceRegistry['analysis.test_bindings'].legacy))limit();if(this.bindings.has(name))this.markConflict(node);this.bindings.set(name,(this.bindings.get(name)??0)+1)};
    if(module==='node:test'&&clause.name)admit(clause.name);
    if(clause.namedBindings&&ts.isNamedImports(clause.namedBindings))for(const item of clause.namedBindings.elements){budget.ast=chargeAnalysis('analysis.ast_nodes',budget.ast,1,budget.operation);if(!item.isTypeOnly&&['test','it'].includes(item.propertyName?.text??item.name.text))admit(item.name);}
   }
@@ -76,8 +76,8 @@ export class TestRecognition {
   if(!ts.isCallExpression(node))return;
   let callee:ts.Expression=node.expression;while(ts.isPropertyAccessExpression(callee)||ts.isElementAccessExpression(callee))callee=callee.expression;
   if(!ts.isIdentifier(callee)||!this.bindings.has(callee.text))return;
-  if(!this.budget.operation?.policy.laboratory&&this.calls.length>=resourceRegistry['analysis.test_calls'].legacy)limit();
-  this.chargeName(callee.text);this.budget.testCalls=this.budget.operation?.policy.laboratory?chargeAnalysis('analysis.test_calls',this.budget.testCalls??0,1,this.budget.operation):(this.budget.testCalls??0)+1;if((this.budget.pendingTestCalls=(this.budget.pendingTestCalls??0)+1)>(this.budget.operation?.limit('analysis.test_calls')??resourceRegistry['analysis.test_calls'].legacy))limit();
+  if(!this.budget.operation?.policy.scaled&&this.calls.length>=resourceRegistry['analysis.test_calls'].legacy)limit();
+  this.chargeName(callee.text);this.budget.testCalls=this.budget.operation?.policy.scaled?chargeAnalysis('analysis.test_calls',this.budget.testCalls??0,1,this.budget.operation):(this.budget.testCalls??0)+1;if((this.budget.pendingTestCalls=(this.budget.pendingTestCalls??0)+1)>(this.budget.operation?.limit('analysis.test_calls')??resourceRegistry['analysis.test_calls'].legacy))limit();
   const pos=node.getStart(this.source)+this.offset;
   const direct=ts.isIdentifier(node.expression)&&!node.questionDotToken&&ts.isExpressionStatement(node.parent)&&ts.isSourceFile(node.parent.parent);
   const title=node.arguments[0];const titleText=title&&ts.isStringLiteral(title)&&title.text.length<=128?title.text:undefined;

@@ -6,7 +6,7 @@ import { randomBytes } from 'node:crypto';
 import { InfrastructureError } from './errors';
 import { normalizeRelative, resolveRelative, type DirectoryObservationIndex, type ProjectRoot } from './paths';
 import { isBinary, isKnownBinary, sourceDecision, type SourceScope } from './scope';
-import { resourceRegistry } from '../resources/policy';
+import { isCandidatePolicy, resourceRegistry } from '../resources/policy';
 import { OperationBudget } from '../resources/budget';
 
 export const MAX_FILE_BYTES = resourceRegistry['storage.transaction_image.bytes'].legacy;
@@ -24,10 +24,12 @@ function authorize(identity: string, access: Access): void {
 const readLimit = {
   source: 'storage.source_file.bytes', managed: 'storage.transaction_image.bytes', configuration: 'storage.configuration.bytes',
 } as const;
-export async function readBytes(root: ProjectRoot, identity: string, access: Access, limit = resourceRegistry[readLimit[access.kind]].legacy, maxDirectoryEntries = Infinity, onEntry?: () => void, expected?: {readonly dev:number; readonly ino:number}, readBudget?: {readonly maxBytes:number; readonly onRead:(bytes:number)=>void; readonly distinguishInvalidUtf8?:boolean; readonly distinguishChanges?:boolean; readonly beforeContentRead?:()=>Promise<void>}, directoryIndex?: DirectoryObservationIndex): Promise<Buffer> {
+export async function readBytes(root: ProjectRoot, identity: string, access: Access, limit = resourceRegistry[readLimit[access.kind]].legacy, maxDirectoryEntries = Infinity, onEntry?: () => void, expected?: {readonly dev:number; readonly ino:number}, readBudget?: {readonly maxBytes:number; readonly onRead:(bytes:number)=>void; readonly distinguishInvalidUtf8?:boolean; readonly distinguishChanges?:boolean; readonly beforeContentRead?:()=>Promise<void>}, directoryIndex?: DirectoryObservationIndex, capacity?: OperationBudget): Promise<Buffer> {
   authorize(identity, access);
+  const maximum = capacity && access.kind === 'managed' && isCandidatePolicy(capacity.policy)
+    ? capacity.limit('storage.transaction_image.bytes') : MAX_FILE_BYTES;
   if (readBudget && (!Number.isSafeInteger(readBudget.maxBytes) || readBudget.maxBytes < 0 || typeof readBudget.onRead !== 'function')) throw new InfrastructureError('INVALID_LIMIT', 'Invalid read budget.');
-  if (!Number.isSafeInteger(limit) || limit < 0 || limit > MAX_FILE_BYTES) throw new InfrastructureError('INVALID_LIMIT', 'Invalid file size limit.');
+  if (!Number.isSafeInteger(limit) || limit < 0 || limit > maximum) throw new InfrastructureError('INVALID_LIMIT', 'Invalid file size limit.');
   const file = await resolveRelative(root, identity, false, maxDirectoryEntries, onEntry, directoryIndex);
   let handle: fs.FileHandle | undefined;
   let failure: InfrastructureError | undefined;
@@ -41,7 +43,7 @@ export async function readBytes(root: ProjectRoot, identity: string, access: Acc
     const stat = await handle.stat();
     if (!stat.isFile() || stat.dev !== before.dev || stat.ino !== before.ino || (expected && (stat.dev !== expected.dev || stat.ino !== expected.ino))) throw new InfrastructureError('FILE_READ_FAILURE', 'Path changed or is not a regular file.');
     if (stat.size > limit) {
-      if (Number.isSafeInteger(stat.size)) new OperationBudget('artifact.parse').check(readLimit[access.kind], stat.size,
+      if (Number.isSafeInteger(stat.size)) (maximum > MAX_FILE_BYTES ? capacity! : new OperationBudget('artifact.parse')).check(readLimit[access.kind], stat.size,
         'exact', 'FILE_TOO_LARGE', 'File exceeds the size limit.');
       throw new InfrastructureError('FILE_TOO_LARGE', 'File exceeds the size limit.');
     }

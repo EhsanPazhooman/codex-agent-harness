@@ -14,6 +14,9 @@ import { clearState, GateError, observeProject, reject } from './managed';
 import { success } from './results';
 import type { ReadCommand } from './read-arguments';
 import type { Diagnostic } from '../types';
+import { activeCandidateBudget, withCandidateResources } from '../resources/transaction-admission';
+import { OperationBudget } from '../resources/budget';
+import { candidateRecoveryPolicy } from '../resources/policy';
 
 const queryWarnings = new Map<string, Diagnostic>([
   ...limitationOrder, 'query_limit', 'outside_scope', 'unsupported_source', 'source_unavailable',
@@ -26,7 +29,11 @@ export async function readProject(command: ReadCommand) {
     validateProjectContext({project_id:command.projectId ?? 'project', branch:command.branch ?? null});
   }
   const root = command.root === undefined ? await discoverProjectRoot(process.cwd()) : await resolveProjectRoot(command.root);
-  try { return await readAt(root, command); }
+  try {
+    return await (command.candidate
+      ? withCandidateResources(new OperationBudget('transaction.io', candidateRecoveryPolicy()), () => readAt(root, command))
+      : readAt(root, command));
+  }
   catch (error) {
     // A concurrent lock can invalidate directory stamps before the next planned gate.
     if (!(error instanceof GateError)) await clearState(root);
@@ -53,7 +60,7 @@ async function readAt(root: ProjectRoot, command: ReadCommand) {
   if (command.projectId || command.branch) warnings.push({code:'DECLARED_CONTEXT', message:'Explicit project context was supplied by the caller. Git was not inspected.'});
   if (command.name === 'coverage') {
     await observation.check();
-    const inventory = validateSourceInventoryForPersistence(await scanSourceInventory(root, config.source));
+    const inventory = validateSourceInventoryForPersistence(await scanSourceInventory(root, config.source, {}, activeCandidateBudget()));
     const coverage = validateSourceCoverageForPersistence(calculateSourceCoverage(inventory, context, snapshot));
     await observation.check();
     const comparison = await compareSourceSnapshot(root, config.source, context, snapshot);

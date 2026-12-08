@@ -12,6 +12,7 @@ const { hashBytes } = require('../dist/infrastructure/hashing');
 const { parseProposal, readProposal, WIRE_LIMIT } = require('../dist/cli/proposal-input');
 const { transactionOutput } = require('../dist/cli/transaction');
 const { success } = require('../dist/cli/results');
+const { resolveEffectivePolicy } = require('../dist/resources/policy');
 const { Readable } = require('node:stream');
 
 const cli = path.resolve(__dirname,'../dist/cli.js');
@@ -134,6 +135,37 @@ test('C grammar validates options before reading proposal or resolving root', as
   run(f,['sync','prepare',...context],{input:'ignored',error:'BOOTSTRAP_REQUIRED'});
   run(f,['index'],{error:'BOOTSTRAP_REQUIRED'});
   await absent(f,'.harness');
+});
+
+test('Bootstrap Prepare reports configuration capacity without changing the CLI envelope or project', async t => {
+  const f = await fixture(t);
+  const policy = resolveEffectivePolicy();
+  const id = 'storage.configuration.bytes';
+  const limit = policy.limits[id];
+  await f.write('harness.yaml', Buffer.alloc(limit + 1, 0x20));
+  const before = await tree(f);
+  const result = invoke(f, ['bootstrap', 'prepare', ...context]);
+  assert.ifError(result.error);
+  assert.equal(result.status, 1, result.stderr + result.stdout);
+  assert.equal(result.stderr, '');
+  const body = JSON.parse(result.stdout);
+  assert.deepEqual(Object.keys(body), ['ok', 'data', 'warnings', 'errors']);
+  assert.equal(body.ok, false);
+  assert.equal(body.data, null);
+  assert.equal(body.errors.length, 1);
+  assert.equal(body.errors[0].code, 'FILE_TOO_LARGE');
+  const {remediation, ...resource} = body.errors[0].resource;
+  assert.ok(remediation.trim());
+  assert.deepEqual(resource, {id, subsystem:'storage', operation:'artifact.parse', limit, observed:limit + 1,
+    unit:'bytes', accuracy:'exact', policyIdentity:policy.identity, mutationState:'none'});
+  assert.deepEqual(await tree(f), before);
+
+  await f.write('harness.yaml', 'schema_version: [\n');
+  const invalid = invoke(f, ['bootstrap', 'prepare', ...context]);
+  assert.ifError(invalid.error);
+  assert.equal(invalid.status, 1);
+  assert.deepEqual(Object.keys(JSON.parse(invalid.stdout).errors[0]), ['code','message']);
+  assert.equal(JSON.parse(invalid.stdout).errors[0].code, 'INVALID_YAML');
 });
 
 test('C stdin detects malformed and duplicate JSON, bounds UTF-8 bytes and refuses unsafe streams', async t => {

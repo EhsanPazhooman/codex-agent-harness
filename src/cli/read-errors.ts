@@ -1,9 +1,12 @@
 import type { CliResult } from '../types';
 import { InfrastructureError } from '../infrastructure/errors';
+import { ResourceLimitError } from '../resources/policy';
 import { GateError } from './managed';
 import { failedException } from './results';
 
 const messages: Record<string,string> = {
+  INVALID_RESOURCE_POLICY:'Candidate resource admission is invalid for this operation.',
+  REPORT_FILE_UNAVAILABLE:'Provide a new complete-report file in a trusted directory outside the project.',
   INVALID_PROPOSAL:'Provide one valid UTF-8 JSON proposal without duplicate keys.',
   PROPOSAL_TTY:'Redirect or pipe a proposal into stdin for apply.',
   PROPOSAL_READ_FAILURE:'The proposal could not be read from stdin.',
@@ -57,5 +60,6 @@ export function readFailure(error: unknown, command?: 'requirement'): CliResult<
   if (!code || !Object.hasOwn(messages, code)) return failedException(error);
   const message = command === 'requirement' && Object.hasOwn(requirementMessages, code)
     ? requirementMessages[code] : messages[code];
-  return {ok:false, data:null, warnings:[], errors:[{code,message}]};
+  const resource = error instanceof ResourceLimitError ? error.resource : undefined;
+  return {ok:false, data:null, warnings:[], errors:[{code,message,...(resource ? {resource} : {})}]};
 }

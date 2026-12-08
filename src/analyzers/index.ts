@@ -1,3 +1,4 @@
+import { operationBudget } from '../resources/transaction-admission';
 import * as fs from 'node:fs/promises';
 import { DirectoryObservationIndex, resolveProjectRoot, resolveRelative, type ProjectRoot } from '../infrastructure/paths';
 import { readBytes, MAX_FILE_BYTES } from '../infrastructure/filesystem';
@@ -37,7 +38,7 @@ function analyzerLimit(error?:unknown):never {
 }
 function graphLimit(result:ReturnType<typeof validateGraphReferences>, operation:OperationBudget):never {
  const resource=graphResourceDiagnostic(result);
- if(resource&&operation.policy.laboratory)throw new ResourceLimitError('ANALYZER_LIMIT','Analyzer resource limit exceeded.',resource);
+ if(resource&&operation.policy.scaled)throw new ResourceLimitError('ANALYZER_LIMIT','Analyzer resource limit exceeded.',resource);
  return limit();
 }
 function isLimit(e:unknown):boolean {return e instanceof InfrastructureError && ['ANALYZER_LIMIT','DIRECTORY_LIMIT','GRAPH_LIMIT','YAML_LIMIT'].includes(e.code);}
@@ -47,16 +48,16 @@ function same(a:Identity,b:Identity):boolean {return a.dev===b.dev && a.ino===b.
 export async function analyzeTypeScriptSources(inputRoot:ProjectRoot,inputInventory:unknown):Promise<StructuralAnalysisResult> { return analyzeSources(inputRoot,inputInventory,false); }
 /** Analyze JS, TS and Vue in one owned intake and shared budget. */
 export async function analyzeStructuralSources(inputRoot:ProjectRoot,inputInventory:unknown):Promise<StructuralAnalysisResult> { return analyzeSources(inputRoot,inputInventory,true); }
-async function analyzeSources(inputRoot:ProjectRoot,inputInventory:unknown,mixed:boolean,recognizeTests=false,operation=new OperationBudget('analysis.structure'),directoryIndex?:DirectoryObservationIndex):Promise<StructuralAnalysisResult> {
+async function analyzeSources(inputRoot:ProjectRoot,inputInventory:unknown,mixed:boolean,recognizeTests=false,operation=operationBudget('analysis.structure'),directoryIndex?:DirectoryObservationIndex):Promise<StructuralAnalysisResult> {
  const MAX_BYTES=operation.limit('analysis.source_bytes'), MAX_ENTRIES=operation.limit('analysis.directory_entries');
  const MAX_OUTPUT=operation.limit('analysis.result_bytes');
  try {
   preflightStructure(inputRoot,MAX_OUTPUT);
-  if(!operation.policy.laboratory){preflightStructure(inputInventory,MAX_OUTPUT);serializeYaml(inputInventory);}
+  if(!operation.policy.scaled){preflightStructure(inputInventory,MAX_OUTPUT);serializeYaml(inputInventory);}
  } catch(e) { if(isLimit(e)) limit(); return invalid(); }
  if(!inputRoot || typeof inputRoot!=='object' || Object.keys(inputRoot).length!==1 || typeof inputRoot.canonical!=='string') return invalid();
  const captured=inputRoot.canonical;
- const inventory=operation.policy.laboratory ? validateSourceInventory(inputInventory,operation) : validateSourceInventoryForPersistence(inputInventory);
+ const inventory=operation.policy.scaled ? validateSourceInventory(inputInventory,operation) : validateSourceInventoryForPersistence(inputInventory);
  const selected=inventory.files.filter(file => (file.language==='javascript'||file.language==='typescript'||(mixed&&file.language==='vue')) && file.read_status==='hashed');
  chargeAnalysis('analysis.files',0,selected.length,operation);
  const selectedBytes=selected.reduce((sum,file)=>sum+file.size_bytes!,0);
@@ -153,7 +154,7 @@ async function analyzeSources(inputRoot:ProjectRoot,inputInventory:unknown,mixed
  result.unresolved.sort((a,b)=>cmp(a.path,b.path)||(a.position??-1)-(b.position??-1)||cmp(a.reason,b.reason)||cmp(a.kind??'',b.kind??''));
  result.counts={attempts,bytes,read_chunks:readCalls,parses,directory_entries:directoryEntries,ast_nodes:budget.ast,occurrences:budget.occurrences};
  chargeAnalysis('analysis.result_bytes',outputBytes,Buffer.byteLength(JSON.stringify(result),'utf8')-outputBytes,operation);
- try {const index=buildNodeIndex([],inventory,result.nodes,operation.child('analysis.graph')); const validation=validateGraphReferences({schema_version:1,edges:result.edges},'structural_analysis',index);if(!validation.ok) {if(isGraphPersistenceLimit(validation) || (operation.policy.laboratory&&graphResourceDiagnostic(validation)) || validation.diagnostics.some(d=>d.code==='GRAPH_LIMIT')) graphLimit(validation,operation); if(validation.diagnostics.some(d=>d.code==='NOT_PERSISTABLE')) throw new InfrastructureError('NOT_PERSISTABLE','Graph cannot be persisted.'); return invalid();}} catch(e) {if(isLimit(e)) analyzerLimit(e);throw e;}
+ try {const index=buildNodeIndex([],inventory,result.nodes,operation.child('analysis.graph')); const validation=validateGraphReferences({schema_version:1,edges:result.edges},'structural_analysis',index);if(!validation.ok) {if(isGraphPersistenceLimit(validation) || (operation.policy.scaled&&graphResourceDiagnostic(validation)) || validation.diagnostics.some(d=>d.code==='GRAPH_LIMIT')) graphLimit(validation,operation); if(validation.diagnostics.some(d=>d.code==='NOT_PERSISTABLE')) throw new InfrastructureError('NOT_PERSISTABLE','Graph cannot be persisted.'); return invalid();}} catch(e) {if(isLimit(e)) analyzerLimit(e);throw e;}
  retained.set(result,{operation,directoryIndex,mixed,sfcWork:{...sfcBudget},testWork:{bindings:budget.testBindings??0,calls:budget.testCalls??0,fact_bytes:budget.testFactBytes??0},root,rootIdentity:{dev:rootIdentity.dev,ino:rootIdentity.ino,size:rootIdentity.size,mtimeMs:rootIdentity.mtimeMs,ctimeMs:rootIdentity.ctimeMs},inventory,occurrences:privateOccurrences,eligible,nodes:result.nodes.map(n=>({...n})),edges:result.edges.map(e=>({...e,evidence:[]}))}); return result;
 }
 import * as ts from 'typescript';
@@ -196,7 +197,7 @@ export async function resolveTypeScriptImports(analysis:unknown, options?:{confi
     const dirs=new Map<string,Identity>([['',ownedState.rootIdentity]]);const parts=configPath.split('/');parts.pop();let cur='';for(const part of parts){cur=cur?`${cur}/${part}`:part;dirs.set(cur,await directory(cur));}
     const check=async()=>{for(const [p,id] of dirs)if(!same(id,await directory(p)))throw new Error()};await check();
     const absolute=await resolveRelative(ownedState.root,configPath,false,MAX_ENTRIES,count,directoryIndex),before=await fs.lstat(absolute);if(before.isSymbolicLink()||!before.isFile())throw new Error();
-    data=await readBytes(ownedState.root,configPath,{kind:'source',scope:ownedState.inventory.scope},MAX_FILE_BYTES,MAX_ENTRIES,count,{dev:before.dev,ino:before.ino},{maxBytes:MAX_FILE_BYTES+1,onRead:n=>{configBytes+=n;if(operation.policy.laboratory)chargeAnalysis('analysis.source_bytes',0,n,operation);configReadChunks++;},distinguishInvalidUtf8:true,distinguishChanges:true,beforeContentRead:check},directoryIndex);
+    data=await readBytes(ownedState.root,configPath,{kind:'source',scope:ownedState.inventory.scope},MAX_FILE_BYTES,MAX_ENTRIES,count,{dev:before.dev,ino:before.ino},{maxBytes:MAX_FILE_BYTES+1,onRead:n=>{configBytes+=n;if(operation.policy.scaled)chargeAnalysis('analysis.source_bytes',0,n,operation);configReadChunks++;},distinguishInvalidUtf8:true,distinguishChanges:true,beforeContentRead:check},directoryIndex);
     const after=await fs.lstat(absolute);await check();if(!same(before,after)||data.length!==entry.size_bytes||hashBytes(data)!==entry.hash){failure='config_changed';data=undefined;}
    }catch(e){if(isLimit(e))analyzerLimit(e);if(e instanceof InfrastructureError&&e.code==='FILE_CHANGED')failure='config_changed';data=undefined;}
   }
@@ -211,7 +212,7 @@ export async function resolveTypeScriptImports(analysis:unknown, options?:{confi
     }
    }}
   }
-  if(!data){const outcomes:ModuleResolutionOutcome[]=[];let size=0;for(const o of ownedState.occurrences){const item={path:o.path,kind:o.kind,position:o.position,reason:failure};size=chargeAnalysis('analysis.result_bytes',size,Buffer.byteLength(JSON.stringify(item),'utf8')+1,operation);if(operation.policy.laboratory)chargeAnalysis('analysis.resolutions',outcomes.length,1,operation);outcomes.push(item);}const failed:ModuleResolutionResult={dependency_resolution:'config_unavailable',profile:'none',outcomes,edges:[],counts:{callbacks:0,logical_bytes:logical,resolutions:0,config_bytes:configBytes,config_read_chunks:configReadChunks,config_directory_entries:configDirectoryEntries}};chargeAnalysis('analysis.result_bytes',size,Buffer.byteLength(JSON.stringify(failed),'utf8')-size,operation);return failed;}
+  if(!data){const outcomes:ModuleResolutionOutcome[]=[];let size=0;for(const o of ownedState.occurrences){const item={path:o.path,kind:o.kind,position:o.position,reason:failure};size=chargeAnalysis('analysis.result_bytes',size,Buffer.byteLength(JSON.stringify(item),'utf8')+1,operation);if(operation.policy.scaled)chargeAnalysis('analysis.resolutions',outcomes.length,1,operation);outcomes.push(item);}const failed:ModuleResolutionResult={dependency_resolution:'config_unavailable',profile:'none',outcomes,edges:[],counts:{callbacks:0,logical_bytes:logical,resolutions:0,config_bytes:configBytes,config_read_chunks:configReadChunks,config_directory_entries:configDirectoryEntries}};chargeAnalysis('analysis.result_bytes',size,Buffer.byteLength(JSON.stringify(failed),'utf8')-size,operation);return failed;}
  }
  const files=new Map<string,string>();const observed=new Map<string,string>();const folded=new Map<string,string>();const dirs=new Set<string>(['/__harness__']);const foldedDirs=new Map<string,string>([['/__harness__','/__harness__']]);
  function charge(v:string):boolean {callbacks=chargeAnalysis('analysis.resolver_callbacks',callbacks,1,operation);if(v.length>4096)limit();const n=Buffer.byteLength(v,'utf8');logical=chargeLogical(logical,n,operation);if(n>4096)limit();return true;}
@@ -289,7 +290,7 @@ export async function resolveTypeScriptImports(analysis:unknown, options?:{confi
  }
  outcomes.sort((a,b)=>cmp(a.path,b.path)||a.position-b.position||cmp(a.kind,b.kind));const edges=[...edgeMap.values()].sort((a,b)=>cmp(a.from,b.from)||cmp(a.to,b.to));
  const index=buildNodeIndex([],ownedState.inventory,ownedState.nodes,operation.child('analysis.graph'));const validation=validateGraphReferences({schema_version:1,edges:[...ownedState.edges,...edges]},'structural_analysis',index);
- if(!validation.ok){if(isGraphPersistenceLimit(validation)||(operation.policy.laboratory&&graphResourceDiagnostic(validation))||validation.diagnostics.some(x=>x.code==='GRAPH_LIMIT'))graphLimit(validation,operation);if(validation.diagnostics.some(x=>x.code==='NOT_PERSISTABLE'))throw new InfrastructureError('NOT_PERSISTABLE','Graph cannot be persisted.');return invalid();}
+ if(!validation.ok){if(isGraphPersistenceLimit(validation)||(operation.policy.scaled&&graphResourceDiagnostic(validation))||validation.diagnostics.some(x=>x.code==='GRAPH_LIMIT'))graphLimit(validation,operation);if(validation.diagnostics.some(x=>x.code==='NOT_PERSISTABLE'))throw new InfrastructureError('NOT_PERSISTABLE','Graph cannot be persisted.');return invalid();}
  const result:ModuleResolutionResult={dependency_resolution:'attempted',profile,outcomes,edges,counts:{callbacks,logical_bytes:logical,resolutions,config_bytes:configBytes,config_read_chunks:configReadChunks,config_directory_entries:configDirectoryEntries}};chargeAnalysis('analysis.result_bytes',projectedBytes,Buffer.byteLength(JSON.stringify(result),'utf8')-projectedBytes,operation);return result;
 }
 import { mergeGraphDocuments } from '../graph/merge';
@@ -310,7 +311,7 @@ const projectContexts=new WeakMap<object,ProjectOwned>();
 function projectState(result:unknown):ProjectOwned {const state=typeof result==='object'&&result!==null?projectContexts.get(result):undefined;if(!state)return invalid();return state;}
 /** Mixed structural analysis with narrow static test recognition. */
 export async function analyzeProjectStructure(root:ProjectRoot,inventory:unknown,options?:{configPath?:string}):Promise<ProjectStructuralResult> {
- return analyzeProject(root,inventory,options,new OperationBudget('analysis.structure'));
+ return analyzeProject(root,inventory,options,operationBudget('analysis.structure'));
 }
 async function analyzeProject(root:ProjectRoot,inventory:unknown,options:{configPath?:string}|undefined,operation:OperationBudget):Promise<ProjectStructuralResult> {
  let configPath:string|undefined;
@@ -319,7 +320,7 @@ async function analyzeProject(root:ProjectRoot,inventory:unknown,options:{config
   const keys=Object.getOwnPropertyNames(options);if(keys.some(k=>k!=='configPath'))return invalid();
   if(keys.length){const d=Object.getOwnPropertyDescriptor(options,'configPath');if(!d||!d.enumerable||!('value'in d)||typeof d.value!=='string'||d.value.length>4096||Buffer.byteLength(d.value,'utf8')>4096)return invalid();configPath=d.value;try{normalizeRelative(configPath!)}catch{return invalid()}if(!['tsconfig.json','jsconfig.json'].includes(virtualPath.basename(configPath!))||configPath!.split('/').some(x=>x.toLowerCase()==='node_modules'))return invalid();}
  }
- const directoryIndex=operation.policy.laboratory?new DirectoryObservationIndex({budget:operation,phase:'analysis'}):undefined;
+ const directoryIndex=operation.policy.scaled?new DirectoryObservationIndex({budget:operation,phase:'analysis'}):undefined;
  let analysis:StructuralAnalysisResult;
  let resolved:ModuleResolutionResult;
  try {
@@ -354,9 +355,9 @@ async function analyzeProject(root:ProjectRoot,inventory:unknown,options:{config
 export function buildAnalyzedGraph(result:unknown,records:unknown,semanticDocument?:unknown) {
  const state=projectState(result);const index=buildNodeIndex(records as readonly LocatedRecord[],state.inventory,state.nodes,state.operation.child('analysis.graph'));
  const structural=validateGraphReferences({schema_version:1,edges:state.edges},'structural_analysis',index);
- if(!structural.ok){if(isGraphPersistenceLimit(structural)||(state.operation.policy.laboratory&&graphResourceDiagnostic(structural))||structural.diagnostics.some(x=>x.code==='GRAPH_LIMIT'))graphLimit(structural,state.operation);if(structural.diagnostics.some(x=>x.code==='NOT_PERSISTABLE'))throw new InfrastructureError('NOT_PERSISTABLE','Graph cannot be persisted.');throw new InfrastructureError('INVALID_CONTRACT','Structural graph validation failed.');}
+ if(!structural.ok){if(isGraphPersistenceLimit(structural)||(state.operation.policy.scaled&&graphResourceDiagnostic(structural))||structural.diagnostics.some(x=>x.code==='GRAPH_LIMIT'))graphLimit(structural,state.operation);if(structural.diagnostics.some(x=>x.code==='NOT_PERSISTABLE'))throw new InfrastructureError('NOT_PERSISTABLE','Graph cannot be persisted.');throw new InfrastructureError('INVALID_CONTRACT','Structural graph validation failed.');}
  const semantic=validateGraphReferences(semanticDocument===undefined?{schema_version:1,edges:[]}:semanticDocument,'semantic_review',index);
- if(!semantic.ok){if(isGraphPersistenceLimit(semantic)||(state.operation.policy.laboratory&&graphResourceDiagnostic(semantic))||semantic.diagnostics.some(x=>x.code==='GRAPH_LIMIT'))graphLimit(semantic,state.operation);if(semantic.diagnostics.some(x=>x.code==='NOT_PERSISTABLE'))throw new InfrastructureError('NOT_PERSISTABLE','Graph cannot be persisted.');throw new InfrastructureError('INVALID_CONTRACT','Semantic graph validation failed.');}
+ if(!semantic.ok){if(isGraphPersistenceLimit(semantic)||(state.operation.policy.scaled&&graphResourceDiagnostic(semantic))||semantic.diagnostics.some(x=>x.code==='GRAPH_LIMIT'))graphLimit(semantic,state.operation);if(semantic.diagnostics.some(x=>x.code==='NOT_PERSISTABLE'))throw new InfrastructureError('NOT_PERSISTABLE','Graph cannot be persisted.');throw new InfrastructureError('INVALID_CONTRACT','Semantic graph validation failed.');}
  const graph=mergeGraphDocuments(structural.graph,semantic.graph);return {nodes:index,graph,index:createGraphIndex(index,graph)};
 }
 /** Accepted review coverage uses only an explicit accepted baseline. */

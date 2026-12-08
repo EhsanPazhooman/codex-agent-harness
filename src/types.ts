@@ -1,7 +1,10 @@
+import type { ResourceDiagnostic } from './resources/policy';
+
 /** A machine-readable diagnostic and its human-readable explanation. */
 export interface Diagnostic {
   code: string;
   message: string;
+  resource?: Readonly<ResourceDiagnostic>;
 }
 
 /** The common envelope for machine-readable CLI responses. */

@@ -1,3 +1,4 @@
+import { activeCandidateBudget, operationBudget } from '../resources/transaction-admission';
 ﻿import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import type { BootstrapPreparation, BootstrapPreparationReport } from './index';
@@ -14,11 +15,11 @@ import { InfrastructureError } from '../infrastructure/errors';
 import { hashBytes } from '../infrastructure/hashing';
 import { serializePublishedYaml } from '../infrastructure/yaml';
 import { managedArtifact } from '../sync/paths';
-import { OperationBudget } from '../resources/budget';
 import { createKnowledgeIndex, indexedRecordEvidence, type LocatedRecord } from '../knowledge';
 import { validateRequirementChange, type ChangeDecision, type Requirement } from '../knowledge/lifecycle';
 import { validateGraphForPersistence, validateKnowledgeForPersistence } from '../validation/validator';
-import { validateGraphReferences } from '../graph/validation';
+import { graphResourceDiagnostic, validateGraphReferences } from '../graph/validation';
+import { ResourceLimitError } from '../resources/policy';
 import { prepareOwnedObservations, ownedKnowledge } from '../graph/nodes';
 import { ownedEvidencePlan, type OwnedClaimPlan } from '../evidence/verification';
 import { QueryBudget } from '../context/budget';
@@ -55,6 +56,7 @@ export interface BootstrapCandidateReport {
  readonly synced: false;
  readonly approvalRequired: true;
  readonly fingerprint: string;
+ readonly resourcePolicy?: {readonly identity: string; readonly journalVersion: 2};
  readonly projectContext: BootstrapPreparationReport['projectContext'];
  readonly configHash: string;
  readonly scopeFingerprint: string;
@@ -75,6 +77,7 @@ export interface BootstrapCandidate { report(): BootstrapCandidateReport; artifa
 export interface BootstrapStagingPlan {
  readonly schema_version: 1; readonly status: 'authorized_candidate'; readonly baselineAccepted: false; readonly synced: false;
  readonly decision: BootstrapApprovalDecision; readonly fingerprint: string;
+ readonly resourcePolicy?: BootstrapCandidateReport['resourcePolicy'];
  readonly projectContext: BootstrapCandidateReport['projectContext']; readonly configHash: string;
  readonly scopeFingerprint: string; readonly inventoryHash: string;
  readonly managed: ManagedObservation; readonly requiredDirectories: readonly string[];
@@ -155,11 +158,16 @@ function intake(input: unknown, observed: BootstrapPreparationReport) {
 /** Hash canonical compact JSON without allocating a joined report string. */
 function fingerprint(report: Omit<BootstrapCandidateReport, 'fingerprint'>): string {
  const hash = createHash('sha256');
+ const capacity = activeCandidateBudget();
  let bytes = 0;
  function emit(token: string) {
-  bytes += Buffer.byteLength(token);
+  const length = Buffer.byteLength(token);
+  bytes += length;
   // Reserve the fixed fingerprint property in the published report.
-  if (bytes > 16 * 1024 * 1024 - 88) limit();
+  if (capacity) {
+   capacity.check('review.report_bytes', bytes + 88, 'lower_bound', 'BOOTSTRAP_LIMIT', 'Complete Bootstrap review report bytes.');
+   capacity.charge('work.codec_bytes', length, 'BOOTSTRAP_LIMIT', 'Bootstrap review fingerprint work.');
+  } else if (bytes > 16 * 1024 * 1024 - 88) limit();
   hash.update(token);
  }
  function encode(value: unknown) {
@@ -175,7 +183,8 @@ function fingerprint(report: Omit<BootstrapCandidateReport, 'fingerprint'>): str
   }
   emit(array ? ']' : '}');
  }
- encode(report);
+ if (report.resourcePolicy) encode(['ip20-bootstrap-candidate-v2', report]);
+ else encode(report);
  return 'sha256:' + hash.digest('hex');
 }
 
@@ -213,7 +222,12 @@ async function buildCandidate(candidates: CandidateOwners['candidates'], prepara
 
  const merged = buildAnalyzedGraph(state.analysis, records, semantic);
  const validation = validateGraphReferences(semantic, 'semantic_review', merged.nodes);
- if (!validation.ok) throw new InfrastructureError(validation.diagnostics[0]?.code ?? 'INVALID_CONTRACT', 'Invalid bootstrap semantic graph.');
+ if (!validation.ok) {
+  const code = validation.diagnostics[0]?.code ?? 'INVALID_CONTRACT';
+  const resource = activeCandidateBudget() ? graphResourceDiagnostic(validation) : undefined;
+  if (resource) throw new ResourceLimitError(code, 'Bootstrap semantic graph capacity exceeded.', resource);
+  throw new InfrastructureError(code, 'Invalid bootstrap semantic graph.');
+ }
  const semanticDocument = validation.graph.document();
  semanticDocument.edges.sort((a, b) => compare(a.from, b.from) || compare(a.relation, b.relation) || compare(a.to, b.to));
  const database = validateDatabaseIntegrity(merged.graph);
@@ -223,7 +237,7 @@ async function buildCandidate(candidates: CandidateOwners['candidates'], prepara
  documents.set('.harness/source-inventory.yaml', a.inventory);
  documents.set('.harness/source-graph.yaml', a.structuralGraph);
  const targets = [...documents.keys(), SNAPSHOT, '.harness/coverage.yaml'].sort(compare);
- const budget = new QueryBudget();
+ const budget = new QueryBudget(activeCandidateBudget());
  const evidence: BootstrapEvidenceReceipt[] = [];
  try {
   const knowledge = ownedKnowledge(merged.nodes) ?? invalid();
@@ -268,14 +282,16 @@ async function buildCandidate(candidates: CandidateOwners['candidates'], prepara
  const artifacts: BootstrapArtifact[] = [];
  let artifactBytes = 0;
  const folded = new Set<string>();
- const publicationBudget = new OperationBudget('artifact.publish');
+ const publicationBudget = operationBudget('artifact.publish');
+ const active = activeCandidateBudget();
  for (const path of targets) {
   if (normalizeRelative(path) !== path || folded.has(path.toLowerCase())) return invalid();
   folded.add(path.toLowerCase());
   const content = serializePublishedYaml(documents.get(path), managedArtifact(path), publicationBudget);
   const sizeBytes = Buffer.byteLength(content);
   artifactBytes += sizeBytes;
-  if (artifactBytes > 24 * 1024 * 1024) return limit();
+  if (active) publicationBudget.check('transaction.image_set_bytes', artifactBytes, 'lower_bound', 'BOOTSTRAP_LIMIT', 'Bootstrap image bytes.');
+  else if (artifactBytes > 24 * 1024 * 1024) return limit();
   artifacts.push({path, content, sizeBytes, sha256: hashBytes(Buffer.from(content))});
  }
  const inventoryHash = artifacts.find(item => item.path === '.harness/source-inventory.yaml')!.sha256;
@@ -293,7 +309,8 @@ async function buildCandidate(candidates: CandidateOwners['candidates'], prepara
    evidenceWarnings: evidence.filter(x => x.evaluation.status !== 'verified' || x.evaluation.warnings.length > 0).length},
   managed: first.observation, artifacts: artifacts.map(({content: _content, ...metadata}) => metadata)
  };
- const report = {...facts, fingerprint: fingerprint(facts)};
+ const complete = active ? {...facts, resourcePolicy: {identity: active.policy.identity, journalVersion: 2 as const}} : facts;
+ const report = {...complete, fingerprint: fingerprint(complete)};
  await recheck();
  const last = await observeManaged(state.root, state.identity, targets);
  if (!isDeepStrictEqual(first, last)) return changed();
@@ -312,7 +329,7 @@ function authorize({candidates, approved}: CandidateOwners, candidate: Bootstrap
  if (decision.fingerprint !== state.report.fingerprint) {
   throw new InfrastructureError('APPROVAL_REQUIRED', 'Approval fingerprint does not match the bootstrap candidate.');
  }
- const {fingerprint, projectContext, configHash, scopeFingerprint, inventoryHash, managed} = state.report;
+ const {fingerprint, projectContext, configHash, scopeFingerprint, inventoryHash, managed, resourcePolicy} = state.report;
  const required = new Set<string>();
  for (const {path} of state.artifacts) {
   for (let i = path.lastIndexOf('/'); i >= 0; i = path.lastIndexOf('/', i - 1)) required.add(path.slice(0, i));
@@ -321,6 +338,7 @@ function authorize({candidates, approved}: CandidateOwners, candidate: Bootstrap
   schema_version: 1, status: 'authorized_candidate', baselineAccepted: false, synced: false,
   decision: {fingerprint, reason: reason(decision.reason)}, fingerprint, projectContext, configHash, scopeFingerprint,
   inventoryHash, managed, requiredDirectories: [...required].sort(compare), artifacts: state.artifacts,
+  ...(resourcePolicy ? {resourcePolicy} : {}),
   acceptanceLast: SNAPSHOT, requiredRechecks: ['root', 'configuration', 'inventory', 'target_absences', 'parent_identities', 'sync_state', 'approval']
  };
  const owner: ApprovedBootstrapCandidate = Object.freeze({plan: () => structuredClone(approved.get(owner)!.plan)});

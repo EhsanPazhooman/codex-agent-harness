@@ -11,6 +11,7 @@ import { reserve, reserveUnits } from '../context/selection-work';
 import type { ClaimEvaluation } from '../context/claim-types';
 
 function boundEvidence(evidence: readonly Evidence[]): void {
+ if (evidence.length === 0) return;
  checkEvidenceBudget(evidence);
  try { serializeYaml(evidence); } catch { throw new InfrastructureError('EVIDENCE_LIMIT', 'Evidence evaluation exceeds its resource limit.'); }
 }

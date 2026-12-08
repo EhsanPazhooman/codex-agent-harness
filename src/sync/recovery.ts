@@ -9,11 +9,15 @@ import type { Diagnostic } from '../types';
 import { verifyBootstrapArtifacts } from './bootstrap-transaction';
 import { validateSyncLock, validateSyncState, type RecoveryPlan, type SyncState } from './contracts';
 import { capture, captureRootInput, invalid, limit } from './intake';
-import { binding, bootstrapPlan, cleanup, framework, images, publishState, recordsHarnessCreation, recoveryLeaseToken, slotLayout, stateFor, targetLayout } from './journal';
+import { binding, bootstrapPlan, bootstrapSlots, cleanup, framework, images, publishState, recordsHarnessCreation, recoveryLeaseToken, slotLayout, stateFor, targetLayout } from './journal';
 import { localIdentity, sameIdentity, sameStamp, uncertain } from './observation';
 import { HARNESS, LOCK, PLAN, STATE, STAGING, BOOTSTRAP_DIRECTORIES, REQUIRED_OUTPUTS } from './paths';
 import { INDEX, NEW, NEXT, OLD, RECOVERY_LOCK, TransactionBudget, TransactionFiles, decodeYaml, equalStamp, slot } from './transaction-fs';
 import { assertSyncReadable, hasLocalSyncOwner } from './index';
+import { OperationBudget } from '../resources/budget';
+import { withCandidateResources } from '../resources/transaction-admission';
+import { decodeRecoveryJournal } from './recovery-codec';
+import { recordCandidateLedger } from './transaction-admission';
 
 type Action = 'rollback' | 'finish' | 'cleanup';
 export interface BootstrapRecoveryDecision {
@@ -38,6 +42,7 @@ export interface BootstrapRecoveryReport {
   source_recheck: 'deferred' | 'unavailable';
   actions: Action[];
   diagnostics: Diagnostic[];
+  journalVersion?: 2;
 }
 declare const recoveryBrand: unique symbol;
 export interface BootstrapRecoveryInspection {
@@ -108,7 +113,7 @@ function verifyTemp(fs: TransactionFiles, plan: RecoveryPlan, hash: string, stat
 }
 
 async function observe(fs: TransactionFiles, lease?: {bytes: Buffer; before: Evidence}, safe: Metadata = {}): Promise<Evidence> {
-  await framework(fs, lease?.before.fs.fact('') ?? undefined);
+  await framework(fs, lease?.before.fs.fact('') ?? undefined, true);
   if (lease) {
     const previousHarness = lease.before.fs.fact(HARNESS);
     const harness = fs.fact(HARNESS);
@@ -138,7 +143,13 @@ async function observe(fs: TransactionFiles, lease?: {bytes: Buffer; before: Evi
   safe.transaction ??= state?.transaction_id;
   safe.plan_hash = state?.plan_hash;
   const planBytes = fs.fact(PLAN) ? await fs.read(PLAN) : null;
-  const plan = planBytes ? bootstrapPlan(decodeYaml(planBytes)) : null;
+  const parsed = planBytes ? decodeRecoveryJournal(planBytes, fs.budget.account, true) : null;
+  const plan = parsed ? bootstrapPlan(parsed.value, parsed.version, fs.budget.account) : null;
+  if (plan?.schema_version === 2) {
+    fs.budget.enableV2();
+    fs.enableV2();
+  }
+  await bootstrapSlots(fs);
   const plan_hash = planBytes ? fs.budget.hash(planBytes) : state?.plan_hash ?? null;
   safe.plan_hash = plan_hash;
   safe.rootBound = !!plan && binding(plan.root_identity, root);
@@ -191,26 +202,30 @@ function reportFor(budget: TransactionBudget, data?: Evidence, diagnostic?: stri
     source_recheck: data?.actions.includes('finish') ? 'deferred' : 'unavailable',
     actions: data?.actions ?? [],
     diagnostics: diagnostic ? [{code: diagnostic, message: 'Bootstrap recovery could not prove a safe action.'}] : [],
+    ...(data?.plan?.schema_version === 2 ? {journalVersion: 2 as const} : {}),
   };
   const facts = [...(data?.fs.snapshot() ?? [])].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
     .map(([path, stat]) => [path, stat ? [
       stat.dev, stat.ino, stat.mode, stat.size, stat.nlink, stat.mtimeNs, stat.ctimeNs, stat.birthtimeNs,
     ].map(String) : null]);
-  const encoded = Buffer.from(JSON.stringify([canonicalJson(fields), facts, data?.kinds ?? []]));
-  if (encoded.length > YAML_MAX_BYTES) return limit('Recovery fingerprint bytes.');
+  const payload = [canonicalJson(fields), facts, data?.kinds ?? []];
+  const encoded = Buffer.from(JSON.stringify(fields.journalVersion === 2 ? ['ip20-bootstrap-recovery-v2', ...payload] : payload));
+  if (encoded.length > (fields.journalVersion === 2 ? 4 : 1) * YAML_MAX_BYTES) return limit('Recovery fingerprint bytes.');
+  if (fields.journalVersion === 2) budget.account.charge('work.codec_bytes', 16 * encoded.length, 'SYNC_LIMIT', 'Recovery fingerprint processing.');
   const fingerprint = budget.hash(encoded);
   return {...fields, fingerprint};
 }
 
 export async function inspectBootstrapRecovery(input: ProjectRoot): Promise<BootstrapRecoveryInspection> {
   const root = captureRootInput(input);
-  const budget = new TransactionBudget();
+  const budget = new TransactionBudget(new OperationBudget('transaction.io', undefined, 'unknown'));
   let data: Evidence | undefined;
   let report: BootstrapRecoveryReport;
   const safe: Metadata = {};
   try {
     data = await observe(new TransactionFiles(root, budget), undefined, safe);
     report = reportFor(budget, data);
+    recordCandidateLedger('bootstrap.recovery.inspected', budget.account);
   } catch (error) {
     data = undefined;
     report = reportFor(new TransactionBudget(), undefined, error instanceof InfrastructureError &&
@@ -244,7 +259,9 @@ export function beginRecovery(handle: BootstrapRecoveryInspection, decision: unk
       !isDeepStrictEqual(selected.projectContext, owner.data.plan.project_context))) return invalid();
   if (hasLocalSyncOwner(owner.root)) throw new InfrastructureError('SYNC_LOCKED', 'A local sync owner is active.');
   owner.consumed = true;
-  return execute(owner.data, selected);
+  return owner.data.plan?.schema_version === 2
+    ? withCandidateResources(owner.data.fs.budget.account, () => execute(owner.data!, selected))
+    : execute(owner.data, selected);
 }
 
 async function execute(before: Evidence, decision: BootstrapRecoveryDecision): Promise<BootstrapRecoveryResult> {
@@ -258,6 +275,9 @@ async function execute(before: Evidence, decision: BootstrapRecoveryDecision): P
   let fs: TransactionFiles | undefined;
   let started = false;
   try {
+    // Admission budgets the complete recovery. This owner already paid for
+    // inspection, and execution pays only for the work it actually performs.
+    if (before.plan?.schema_version === 2) budget.account.markMutation('recovery_required');
     await original.verify();
     await original.create(RECOVERY_LOCK, token);
     const checked = await observe(new TransactionFiles(root, budget), {bytes: token, before});
@@ -324,6 +344,11 @@ async function execute(before: Evidence, decision: BootstrapRecoveryDecision): P
     if (!(await fs.read(RECOVERY_LOCK)).equals(token)) return uncertain();
     await fs.remove(RECOVERY_LOCK);
     await assertSyncReadable(root);
+    if (plan?.schema_version === 2) {
+      const terminal = outcome === 'cleanup_only' ? state?.outcome : outcome;
+      if (terminal) budget.account.markMutation(terminal);
+    }
+    recordCandidateLedger(`bootstrap.recovery.${decision.action}.executed`, budget.account);
     return {
       transaction_id: transaction, plan_hash, project_context: plan?.project_context ?? null,
       outcome, baselineAccepted: accepted, synced: false, status: 'pending',

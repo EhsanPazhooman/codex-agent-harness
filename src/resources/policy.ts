@@ -27,16 +27,19 @@ type GraphResource = 'graph.observations' | 'graph.nodes' | 'graph.node_identity
   'graph.edge_identity_bytes' | 'graph.evidence_occurrences' | 'graph.evidence_key_bytes';
 type WorkResource = 'work.structured_visits' | 'work.parser_tokens' | 'work.codec_bytes' |
   'work.transaction_actions' | 'work.transaction_visits' | 'work.transaction_read_bytes' | 'work.transaction_hash_bytes';
+const candidateResources = ['work.candidate_evidence', 'transaction.image_set_bytes',
+  'review.report_bytes', 'proposal.wire_bytes', 'proposal.nodes'] as const;
+type CandidateResource = typeof candidateResources[number];
 const laboratoryDirectoryResources = [
   'directory.entries', 'work.directory_lookups', 'retained.directory_listings',
   'retained.directory_entries', 'retained.directory_name_bytes',
 ] as const;
 type DirectoryResource = typeof laboratoryDirectoryResources[number];
 type RetainedResource = 'retained.codec_input_bytes' | 'retained.codec_emission_bytes';
-export type ResourceId = ArtifactResource | CollectionResource | AnalyzerResource | InventoryResource | GraphResource | WorkResource | RetainedResource | DirectoryResource;
+export type ResourceId = ArtifactResource | CollectionResource | AnalyzerResource | InventoryResource | GraphResource | WorkResource | RetainedResource | DirectoryResource | CandidateResource;
 type Enforcement = 'artifact' | 'cumulative' | 'retained';
 type Unit = 'bytes' | 'structured_nodes' | 'levels' | 'entries' | 'characters' | 'tokens' | 'actions';
-type Subsystem = 'storage' | 'knowledge' | 'analysis' | 'structured_data' | 'transaction' | 'graph' | 'discovery' | 'directory';
+type Subsystem = 'storage' | 'knowledge' | 'analysis' | 'structured_data' | 'transaction' | 'graph' | 'discovery' | 'directory' | 'evidence' | 'review' | 'proposal';
 export type Profile = 'Legacy' | 'Standard' | 'Large' | 'Extended';
 export type ResourceOperation = 'artifact.validate' | 'artifact.parse' | 'artifact.serialize' |
   'artifact.publish' | 'knowledge.index' | 'knowledge.load' | 'transaction.io' | 'storage.experiment' | 'analysis.structure' | 'analysis.resolve' | 'analysis.graph';
@@ -58,6 +61,9 @@ const expandable = new Set<YamlArtifact>([
   'inventory', 'snapshot', 'knowledge_record', 'knowledge_index', 'semantic_graph', 'structural_graph', 'evidence',
 ]);
 const supervisedComposerNodeCeiling = 1_250_000;
+const v2JournalNodes = 64_000;
+const v2TransactionActions = 4_000_000;
+const v2TransactionBytes = 1024 * MiB;
 const artifactConsumers: Record<Artifact, readonly string[]> = {
   yaml: ['legacy YAML and canonical DTOs'],
   inventory: ['source inventory validation', 'Bootstrap', 'Sync', 'coverage'],
@@ -109,14 +115,15 @@ for (const artifact of yamlArtifacts) {
       metric === 'parser_tokens' ? ['work.parser_tokens', artifactResource(artifact, 'bytes')] :
       ['work.structured_visits', artifactResource(artifact, 'structured_nodes')];
     define(artifactResource(artifact, metric), 'storage', 'artifact', spec.unit, spec.legacy,
-      expandable.has(artifact) ? (metric === 'parser_nodes' ? supervisedComposerNodeCeiling : spec.lab) : spec.legacy,
+      expandable.has(artifact) ? (metric === 'parser_nodes' ? supervisedComposerNodeCeiling : spec.lab) :
+        artifact === 'recovery_metadata' && (metric === 'structured_nodes' || metric === 'parser_nodes') ? v2JournalNodes : spec.legacy,
       spec.purpose, artifactConsumers[artifact], dependencies,
       expandable.has(artifact) && metric !== 'depth' && metric !== 'scalar_bytes' ?
         (metric === 'mapping_entries' ? 128 : spec.lab) : undefined);
   }
 }
 for (const artifact of ['source_file', 'transaction_image'] as const) {
-  define(artifactResource(artifact, 'bytes'), 'storage', 'artifact', 'bytes', MiB, MiB,
+  define(artifactResource(artifact, 'bytes'), 'storage', 'artifact', 'bytes', MiB, artifact === 'transaction_image' ? 8 * MiB : MiB,
     'Guarded per-file read and image limit.', artifactConsumers[artifact]);
 }
 define('knowledge.records', 'knowledge', 'cumulative', 'entries', 1000, 10_000, 'Records indexed or discovered.', ['repository', 'Knowledge index'], ['knowledge.canonical_bytes'], 10_000);
@@ -185,12 +192,22 @@ define('retained.codec_input_bytes', 'structured_data', 'retained', 'bytes', leg
   'Simultaneous wire or logical string bytes reserved by the codec. Heap allocations are measured separately.', ['artifact codec'], [], 64 * MiB);
 define('retained.codec_emission_bytes', 'structured_data', 'retained', 'bytes', legacyUnmetered, legacyUnmetered,
   'Conservative canonical emission reservation including indentation, punctuation and escapes.', ['laboratory YAML serialization'], [], 96 * MiB);
-define('work.transaction_actions', 'transaction', 'cumulative', 'actions', 500_000, 500_000, 'Actions during guarded transaction I/O.', ['TransactionBudget']);
-define('work.transaction_visits', 'transaction', 'cumulative', 'entries', 250_000, 250_000, 'Directory visits during guarded transaction I/O.', ['TransactionBudget']);
+define('work.transaction_actions', 'transaction', 'cumulative', 'actions', 500_000, v2TransactionActions, 'Actions during guarded transaction I/O.', ['TransactionBudget']);
+define('work.transaction_visits', 'transaction', 'cumulative', 'entries', 250_000, v2TransactionActions, 'Directory visits during guarded transaction I/O.', ['TransactionBudget']);
 for (const resource of ['read', 'hash'] as const) {
-  define(`work.transaction_${resource}_bytes`, 'transaction', 'cumulative', 'bytes', 256 * MiB, 256 * MiB,
+  define(`work.transaction_${resource}_bytes`, 'transaction', 'cumulative', 'bytes', 256 * MiB, v2TransactionBytes,
     `Cumulative bytes charged for transaction ${resource}.`, ['TransactionBudget']);
 }
+define('work.candidate_evidence', 'evidence', 'cumulative', 'bytes', 32 * MiB, 128 * MiB,
+  'Logical lifecycle and evidence evaluation work.', ['Bootstrap and Sync candidate evaluation']);
+define('transaction.image_set_bytes', 'transaction', 'artifact', 'bytes', 24 * MiB, 32 * MiB,
+  'One complete old or new transaction image set.', ['transaction admission and recovery']);
+define('review.report_bytes', 'review', 'artifact', 'bytes', 16 * MiB, 32 * MiB,
+  'Complete reviewed candidate or preparation receipt.', ['CLI transaction']);
+define('proposal.wire_bytes', 'proposal', 'artifact', 'bytes', 32 * MiB, 32 * MiB,
+  'Exact proposal bytes supplied through standard input.', ['CLI transaction']);
+define('proposal.nodes', 'proposal', 'artifact', 'structured_nodes', 250_000, 500_000,
+  'Proposal keys, containers and values.', ['CLI transaction']);
 export const resourceRegistry: Readonly<Record<ResourceId, ResourceDefinition>> = Object.freeze(definitions);
 const resourceIds = Object.keys(definitions).sort() as ResourceId[];
 for (const id of resourceIds) {
@@ -203,16 +220,20 @@ export interface EffectivePolicy {
   readonly version: 1;
   readonly profile: Profile;
   readonly laboratory: boolean;
+  readonly scaled: boolean;
   readonly identity: string;
   readonly limits: Readonly<Record<ResourceId, number>>;
 }
 const genuine = new WeakSet<EffectivePolicy>();
-function mint(profile: Profile, laboratory: boolean, limits: Record<ResourceId, number>): EffectivePolicy {
+function mint(profile: Profile, laboratory: boolean, limits: Record<ResourceId, number>, candidate = false): EffectivePolicy {
   const identity = 'sha256:' + createHash('sha256').update(JSON.stringify([
-    'ip20-admission-policy', 1, laboratory, profile, resourceIds.filter(id => laboratory || !laboratoryDirectoryResources.some(newId => newId === id))
+    candidate ? 'ip20-candidate-admission-policy' : 'ip20-admission-policy',
+    candidate ? 2 : 1, laboratory, profile, resourceIds.filter(id =>
+      candidate || (!candidateResources.some(newId => newId === id) &&
+        (laboratory || !laboratoryDirectoryResources.some(newId => newId === id))))
       .map(id => [id, definitions[id].unit, limits[id]]),
   ])).digest('hex');
-  const policy = Object.freeze({version: 1 as const, profile, laboratory, identity, limits: Object.freeze(limits)});
+  const policy = Object.freeze({version: 1 as const, profile, laboratory, scaled: laboratory || candidate, identity, limits: Object.freeze(limits)});
   genuine.add(policy);
   return policy;
 }
@@ -275,6 +296,40 @@ export function resolveLaboratoryPolicy(input: unknown): EffectivePolicy {
 
 export function assertEffectivePolicy(policy: EffectivePolicy): void {
   if (!genuine.has(policy)) return invalidPolicy();
+}
+
+export const candidateImageLimit = 8 * MiB;
+export const candidateImageSetLimit = 32 * MiB;
+export const candidateJournalEntries = 2048;
+export const candidateKnowledgeRecords = 1000;
+export const candidateJournalBytes = MiB;
+const candidateLimits = legacyLimits();
+for (const id of resourceIds) {
+  const definition = resourceRegistry[id];
+  if (definition.laboratoryCeiling !== undefined) candidateLimits[id] = definition.laboratoryCeiling;
+}
+for (const id of candidateResources) candidateLimits[id] = definitions[id].ceiling;
+for (const artifact of expandable) {
+  candidateLimits[artifactResource(artifact, 'bytes')] = candidateImageLimit;
+  candidateLimits[artifactResource(artifact, 'parser_nodes')] = 150_000;
+}
+candidateLimits['storage.transaction_image.bytes'] = candidateImageLimit;
+candidateLimits['storage.recovery_metadata.structured_nodes'] = v2JournalNodes;
+candidateLimits['storage.recovery_metadata.parser_nodes'] = v2JournalNodes;
+candidateLimits['storage.recovery_metadata.mapping_entries'] = 128;
+candidateLimits['knowledge.records'] = 10_000;
+candidateLimits['work.codec_bytes'] = 1536 * MiB;
+candidateLimits['work.structured_visits'] = 64_000_000;
+candidateLimits['work.parser_tokens'] = 64_000_000;
+candidateLimits['work.transaction_actions'] = v2TransactionActions;
+candidateLimits['work.transaction_visits'] = v2TransactionActions;
+candidateLimits['work.transaction_read_bytes'] = v2TransactionBytes;
+candidateLimits['work.transaction_hash_bytes'] = v2TransactionBytes;
+const candidate = mint('Large', false, candidateLimits, true);
+export function candidateRecoveryPolicy(): EffectivePolicy { return candidate; }
+export function isCandidatePolicy(policy: EffectivePolicy): boolean { return policy === candidate; }
+export function usesBoundedArtifact(policy: EffectivePolicy, artifact: YamlArtifact): boolean {
+  return policy.laboratory || (policy === candidate && (expandable.has(artifact) || artifact === 'recovery_metadata'));
 }
 
 /** Separate laboratory capability for the externally supervised pinned composer. */

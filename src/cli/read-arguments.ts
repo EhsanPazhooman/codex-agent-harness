@@ -3,7 +3,7 @@ import { normalizeRelative } from '../infrastructure/paths';
 import { QueryBudget } from '../context/budget';
 import { validateTargetQuery, type TargetQuery } from '../context/query';
 
-type Scope = { root?: string; projectId?: string; branch?: string };
+type Scope = { root?: string; projectId?: string; branch?: string; candidate?: true };
 export type ReadCommand = ({ name: 'validate' | 'graph validate' | 'coverage' } & Scope)
   | ({ name: 'context' | 'impact'; query: TargetQuery; configPath?: string } & Scope);
 
@@ -25,7 +25,8 @@ export function parseReadCommand(args: readonly string[]): ReadCommand | null {
   const json = tokens.indexOf('--json');
   if (json >= 0) {
     const previous = tokens[json - 1];
-    if (json !== tokens.lastIndexOf('--json') || (json === 1 && previous === 'graph') || previous?.startsWith('--')) return null;
+    if (json !== tokens.lastIndexOf('--json') || (json === 1 && previous === 'graph') ||
+        (previous?.startsWith('--') && previous !== '--candidate')) return null;
     tokens.splice(json, 1);
   }
   let name = tokens.shift();
@@ -59,6 +60,7 @@ export function parseReadCommand(args: readonly string[]): ReadCommand | null {
       const flag = tokens.shift()!;
       if (seen.has(flag)) return null;
       seen.add(flag);
+      if (flag === '--candidate') { command.candidate = true; continue; }
       const argument = value();
       if (flag === '--root') command.root = argument;
       else if (name === 'validate' || name === 'graph validate') return null;
@@ -71,6 +73,6 @@ export function parseReadCommand(args: readonly string[]): ReadCommand | null {
         command.configPath = path;
       } else return null;
     }
-    return command;
+    return command.candidate && !command.root ? null : command;
   } catch { return null; }
 }

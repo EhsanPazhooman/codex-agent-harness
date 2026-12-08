@@ -3,6 +3,8 @@ import { TRANSITIONS, type RecordModels } from '../contracts/models';
 import { serializeYaml } from '../infrastructure/yaml';
 import { validateKnowledgeForPersistence, validateKnowledgeRecordType } from '../validation/validator';
 import { verifyKnowledgeRecord } from '../evidence/verification';
+import { activeCandidateBudget } from '../resources/transaction-admission';
+import { ResourceLimitError } from '../resources/policy';
 
 export type Requirement = RecordModels['requirement'];
 export type DecisionKind = 'approval' | 'implementation' | 'verification' | 'correction' | 'deprecation';
@@ -66,5 +68,8 @@ export function validateRequirementChange(previousInput: unknown, proposedInput:
    }
   }
   return {ok:true, previous, candidate, decisions};
- } catch { return {ok:false, reason:'invalid_input'}; }
+ } catch (error) {
+  if (activeCandidateBudget() && error instanceof ResourceLimitError) throw error;
+  return {ok:false, reason:'invalid_input'};
+ }
 }

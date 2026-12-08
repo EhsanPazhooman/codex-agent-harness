@@ -436,6 +436,9 @@ export async function applyBootstrap(candidate: ApprovedBootstrapCandidate): Pro
   const budget = new TransactionBudget();
   const proposal = bootstrapProposal(handoff, budget);
   attempted.add(candidate);
+  if (proposal.plan.schema_version === 2) {
+    await admitV2Transaction(handoff.root, budget.account, proposal.plan, proposal.plannedManifestBytes);
+  }
   let lock: SyncLock | undefined;
   let staged = false;
   try {
@@ -445,6 +448,7 @@ export async function applyBootstrap(candidate: ApprovedBootstrapCandidate): Pro
     const result = await publishBootstrap(proposal, lock, budget, () => { staged = true; });
     delete lease.transaction;
     await releaseSyncLock(lock);
+    if (proposal.plan.schema_version === 2) budget.account.markMutation('committed');
     return result;
   } catch (error) {
     if (lock) {
@@ -471,3 +475,4 @@ export async function recoverBootstrap(inspection: BootstrapRecoveryInspection,
     decision: BootstrapRecoveryDecision): Promise<BootstrapRecoveryResult> {
   return beginRecovery(inspection, decision);
 }
+import { admitV2Transaction } from './transaction-admission';

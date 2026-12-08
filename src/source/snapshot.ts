@@ -1,3 +1,4 @@
+import { operationBudget } from '../resources/transaction-admission';
 import { canonicalJson, parseYaml, serializeYaml, type ArtifactCodec } from '../infrastructure/yaml';
 import { normalizeRelative } from '../infrastructure/paths';
 import { InfrastructureError } from '../infrastructure/errors';
@@ -6,24 +7,23 @@ import { isWellFormedText } from '../contracts/identities';
 import { schemaRegistry } from '../validation/registry';
 import { canonicalSourceScope, sourceScopeFingerprint } from './scope-identity';
 import type { SourceSnapshot, ProjectContext } from '../contracts/snapshot';
-import { OperationBudget } from '../resources/budget';
 import { resourceFailure, ResourceLimitError } from '../resources/policy';
 
 function invalid(error?: unknown): never { throw resourceFailure(error, 'INVALID_CONTRACT', 'Source snapshot validation failed.'); }
 /** No filesystem access; a valid contract does not establish historical truth. */
-export function validateSourceSnapshot(input: unknown, budget = new OperationBudget('artifact.validate')): SourceSnapshot {
+export function validateSourceSnapshot(input: unknown, budget = operationBudget('artifact.validate')): SourceSnapshot {
  const codec = {artifact: 'snapshot', budget} as const;
  let value: unknown;
  try { value = canonicalJson(input, codec); }
  catch (error) {
-  if (budget.policy.laboratory && error instanceof ResourceLimitError) throw error;
+  if (budget.policy.scaled && error instanceof ResourceLimitError) throw error;
   return invalid(error);
  }
  return validateSnapshotData(value, codec);
 }
 function validateSnapshotData(value: unknown, codec: ArtifactCodec): SourceSnapshot {
  if (value && typeof value === 'object' && 'schema_version' in value && typeof value.schema_version === 'number' && value.schema_version !== 1) throw new InfrastructureError('UNSUPPORTED_SCHEMA_VERSION', 'Unsupported schema version.');
- if (!schemaRegistry().validateSchemaOnly('source-snapshot', value, codec)) return invalid();
+ if (!schemaRegistry().validateOwnedSchema('source-snapshot', value, codec)) return invalid();
  const data = value as SourceSnapshot;
  try {
   const scope = canonicalSourceScope(data.scope);
@@ -55,12 +55,12 @@ export function validateProjectContext(input: unknown): ProjectContext {
  const scope = canonicalSourceScope({include:[], exclude:[]});
  return validateSourceSnapshot({schema_version:1, scope, scope_fingerprint:sourceScopeFingerprint(scope), project_context:input, files:[]}).project_context;
 }
-export function validateSourceSnapshotForPersistence(input: unknown, budget = new OperationBudget('artifact.validate')): SourceSnapshot {
+export function validateSourceSnapshotForPersistence(input: unknown, budget = operationBudget('artifact.validate')): SourceSnapshot {
  const codec = {artifact: 'snapshot', budget} as const;
  let value: unknown;
  try { value = canonicalJson(input, codec); }
  catch (error) {
-  if (budget.policy.laboratory && !(error instanceof ResourceLimitError)) return invalid(error);
+  if (budget.policy.scaled && !(error instanceof ResourceLimitError)) return invalid(error);
   throw resourceFailure(error, 'NOT_PERSISTABLE', 'Snapshot exceeds persistent structured-data limits or is unsupported.');
  }
  const snapshot = validateSnapshotData(value, codec);
@@ -69,7 +69,7 @@ export function validateSourceSnapshotForPersistence(input: unknown, budget = ne
  return snapshot;
 }
 
-export function parseSourceSnapshotArtifact(text: string, budget = new OperationBudget('artifact.parse')): SourceSnapshot {
+export function parseSourceSnapshotArtifact(text: string, budget = operationBudget('artifact.parse')): SourceSnapshot {
  const codec = {artifact: 'snapshot', budget} as const;
  return validateSnapshotData(parseYaml(text, codec), {...codec, budget: budget.child('artifact.validate')});
 }

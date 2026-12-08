@@ -1,4 +1,5 @@
 ﻿import { InfrastructureError } from '../infrastructure/errors';
+import type { OperationBudget } from '../resources/budget';
 export const QUERY_WORK_LIMIT = 32 * 1024 * 1024;
 export const RESULT_BYTE_LIMIT = 1024 * 1024;
 export const CANDIDATE_LIMIT = 100;
@@ -7,18 +8,26 @@ function natural(n:number):void { if (!Number.isSafeInteger(n) || n < 0) invalid
 /** Logical costs use UTF-16 lengths; reserve before the associated operation. */
 export class QueryBudget {
  private used = 0;
+ constructor(private readonly evidence?: OperationBudget) {}
  get work(): number { return this.used; }
- charge(amount:number):boolean { natural(amount); if (amount > QUERY_WORK_LIMIT - this.used) return false; this.used += amount; return true; }
+ private get maximum(): number { return this.evidence?.limit('work.candidate_evidence') ?? QUERY_WORK_LIMIT; }
+ charge(amount:number):boolean {
+  natural(amount);
+  if (this.evidence) this.evidence.charge('work.candidate_evidence', amount, 'EVIDENCE_LIMIT', 'Candidate evidence work exceeds its limit.');
+  else if (amount > this.maximum - this.used) return false;
+  this.used += amount;
+  return true;
+ }
  /** Inspection and UTF-8/JSON scans reserve 6 bytes per code unit. */
- inspection(units:number):boolean { natural(units); return units > Math.floor(QUERY_WORK_LIMIT/6) ? false : this.charge(units*6); }
+ inspection(units:number):boolean { natural(units); return units > Math.floor(this.maximum/6) ? false : this.charge(units*6); }
  /** Lowercase reserves 24 bytes per input code unit, including expansion and scanning. */
- lowercase(units:number):boolean { natural(units); return units > Math.floor(QUERY_WORK_LIMIT/24) ? false : this.charge(units*24); }
+ lowercase(units:number):boolean { natural(units); return units > Math.floor(this.maximum/24) ? false : this.charge(units*24); }
  /** Comparison reserves 6 times the sum of input code units. */
- comparison(left:number,right:number):boolean { natural(left); natural(right); if (left > QUERY_WORK_LIMIT || right > QUERY_WORK_LIMIT-left) return false; return this.inspection(left+right); }
+ comparison(left:number,right:number):boolean { natural(left); natural(right); if (left > this.maximum || right > this.maximum-left) return false; return this.inspection(left+right); }
  /** Naive search upper bound: inspect each needle unit at every possible position. */
  search(haystack:number,needle:number):boolean {
   natural(haystack); natural(needle);
-  const maxUnits = Math.floor(QUERY_WORK_LIMIT / 6);
+  const maxUnits = Math.floor(this.maximum / 6);
   if (haystack > maxUnits || needle > maxUnits - haystack) return false;
   const base = haystack + needle;
   const positions = Math.max(0, haystack-needle+1);

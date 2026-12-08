@@ -2,11 +2,14 @@ import { constants, type BigIntStats } from 'node:fs';
 import * as fs from 'node:fs/promises';
 import { join } from 'node:path';
 import { MAX_FILE_BYTES } from '../infrastructure/filesystem';
+import { InfrastructureError } from '../infrastructure/errors';
 import { hashBytes } from '../infrastructure/hashing';
 import { validPortableComponent, type ProjectRoot } from '../infrastructure/paths';
 import { parseYaml } from '../infrastructure/yaml';
+import { parseCanonicalBatches } from '../infrastructure/yaml-batches';
 import { OperationBudget } from '../resources/budget';
-import type { YamlArtifact } from '../resources/policy';
+import { candidateImageLimit, candidateJournalEntries, candidateRecoveryPolicy, isCandidatePolicy, type YamlArtifact } from '../resources/policy';
+import { activeCandidateBudget } from '../resources/transaction-admission';
 import { guardPrototypes, limit } from './intake';
 import { localIdentity, missing, sameIdentity, sameStamp, uncertain } from './observation';
 import { BOOTSTRAP_DIRECTORIES, HARNESS, LOCK, PLAN, STATE, STAGING, UPGRADE_MARKER, UPGRADE_STAGING, parentOf, recordLeaf } from './paths';
@@ -34,12 +37,27 @@ const fixedDirectories = new Set([...BOOTSTRAP_DIRECTORIES, STAGING, NEW, OLD]);
 const noFollow = process.platform === 'win32' ? 0 : (constants.O_NOFOLLOW ?? 0) | constants.O_NONBLOCK;
 type Stamp = BigIntStats | null;
 type Kind = 'directory' | 'file' | 'pair';
+export const legacyTransactionDirectoryEntries = 2000;
 
 export function decodeYaml(bytes: Buffer, artifact: YamlArtifact = 'transaction_metadata',
   budget = new OperationBudget('artifact.parse')): unknown {
   guardPrototypes();
-  return parseYaml(new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(bytes),
-    {artifact, budget});
+  const text = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(bytes);
+  const codec = {artifact, budget};
+  if (isCandidatePolicy(budget.policy)) {
+    try {
+      if (['inventory', 'snapshot', 'semantic_graph', 'structural_graph', 'knowledge_index'].includes(artifact)) {
+        return parseCanonicalBatches(text, codec);
+      }
+      return parseYaml(text, codec);
+    } catch (error) {
+      if (bytes.length > MAX_FILE_BYTES || !(error instanceof InfrastructureError) || error.code !== 'INVALID_YAML') throw error;
+      // Carried-forward v1 documents may use the pinned Legacy grammar.
+      const legacy = new OperationBudget('artifact.parse');
+      return parseYaml(text, {artifact, budget:budget.withPolicy('artifact.parse', legacy.policy)});
+    }
+  }
+  return parseYaml(text, codec);
 }
 
 export function equalStamp(a: Stamp, b: Stamp): boolean {
@@ -48,18 +66,23 @@ export function equalStamp(a: Stamp, b: Stamp): boolean {
 
 /** A single budget is shared by inspection and any ensuing operation. */
 export class TransactionBudget {
-  readonly #account = new OperationBudget('transaction.io', undefined, 'unknown');
+  #account: OperationBudget;
+  constructor(account = activeCandidateBudget() ?? new OperationBudget('transaction.io', undefined, 'unknown')) {
+    this.#account = account;
+  }
+  get account(): OperationBudget { return this.#account; }
+  enableV2(): void { this.#account = this.#account.withPolicy('transaction.io', candidateRecoveryPolicy()); }
   action(): void {
-    this.#account.charge('work.transaction_actions', 1, 'SYNC_LIMIT', 'Sync limit exceeded. Transaction filesystem actions.');
+    this.account.charge('work.transaction_actions', 1, 'SYNC_LIMIT', 'Sync limit exceeded. Transaction filesystem actions.');
   }
   visit(): void {
-    this.#account.charge('work.transaction_visits', 1, 'SYNC_LIMIT', 'Sync limit exceeded. Transaction directory visits.');
+    this.account.charge('work.transaction_visits', 1, 'SYNC_LIMIT', 'Sync limit exceeded. Transaction directory visits.');
   }
   read(length: number): void {
-    this.#account.charge('work.transaction_read_bytes', length, 'SYNC_LIMIT', 'Sync limit exceeded. Transaction read bytes.');
+    this.account.charge('work.transaction_read_bytes', length, 'SYNC_LIMIT', 'Sync limit exceeded. Transaction read bytes.');
   }
   hash(bytes: Buffer): string {
-    this.#account.charge('work.transaction_hash_bytes', bytes.length, 'SYNC_LIMIT', 'Sync limit exceeded. Transaction hash bytes.');
+    this.account.charge('work.transaction_hash_bytes', bytes.length, 'SYNC_LIMIT', 'Sync limit exceeded. Transaction hash bytes.');
     return hashBytes(bytes);
   }
 }
@@ -74,7 +97,20 @@ export class TransactionFiles {
   readonly #facts = new Map<string, Fact>();
   readonly #names = new Map<string, Map<string, string>>();
   #managedEntries = 0;
+  #v2 = false;
   constructor(readonly root: ProjectRoot, readonly budget: TransactionBudget, private readonly incremental = false) {}
+
+  enableV2(): void {
+    if (this.budget.account.policy !== candidateRecoveryPolicy()) return uncertain();
+    this.#v2 = true;
+  }
+
+  get imageLimit(): number { return this.#v2 ? candidateImageLimit : MAX_FILE_BYTES; }
+  get chunkLimit(): number { return this.#v2 ? 64 * 1024 : MAX_FILE_BYTES; }
+
+  #imageLimit(name: string): number {
+    return anchors.includes(name) || name === NEXT ? MAX_FILE_BYTES : this.imageLimit;
+  }
 
   #slot(name: string): boolean {
     return slotName(name) || (this.incremental && (originalSlot(name) || witnessName(name) || [PROBE, PROBE_LINK].includes(name)));
@@ -152,7 +188,9 @@ export class TransactionFiles {
         const entry = await directory.read();
         if (!entry) break;
         this.budget.visit();
-        if (found.size >= 2000 || (name && initial && ++this.#managedEntries > 2000)) limit('Managed directory entries.');
+        const directoryLimit = this.#v2 ? candidateJournalEntries + 32 : legacyTransactionDirectoryEntries;
+        const aggregateLimit = this.#v2 ? 4 * directoryLimit : legacyTransactionDirectoryEntries;
+        if (found.size >= directoryLimit || (name && initial && ++this.#managedEntries > aggregateLimit)) limit('Managed directory entries.');
         const raw: unknown = entry.name;
         if (!Buffer.isBuffer(raw)) return uncertain();
         const spelling = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(raw);
@@ -214,7 +252,14 @@ export class TransactionFiles {
 
   async read(name: string): Promise<Buffer> {
     const expected = this.fact(name) ?? uncertain();
-    if (expected.size < 0n || expected.size > BigInt(MAX_FILE_BYTES)) return limit('Transaction file bytes.');
+    if (expected.size < 0n || expected.size > BigInt(this.#imageLimit(name))) {
+      if (this.#v2 && this.#imageLimit(name) === this.imageLimit && expected.size >= 0n) {
+        const exact = expected.size <= BigInt(Number.MAX_SAFE_INTEGER);
+        this.budget.account.check('storage.transaction_image.bytes', exact ? Number(expected.size) : Number.MAX_SAFE_INTEGER,
+          exact ? 'exact' : 'lower_bound', 'SYNC_LIMIT', 'Transaction file bytes.');
+      }
+      return limit('Transaction file bytes.');
+    }
     this.budget.read(Number(expected.size));
     await this.guard(name);
     this.budget.action();
@@ -231,7 +276,7 @@ export class TransactionFiles {
       bytes = Buffer.alloc(Number(expected.size));
       for (let at = 0; at < bytes.length;) {
         this.budget.action();
-        const {bytesRead} = await handle.read(bytes, at, bytes.length - at, at);
+        const {bytesRead} = await handle.read(bytes, at, Math.min(this.chunkLimit, bytes.length - at), at);
         if (!bytesRead) return uncertain();
         at += bytesRead;
         if (at < bytes.length) await check();
@@ -294,7 +339,7 @@ export class TransactionFiles {
   }
 
   async #create(name: string, bytes: Buffer, kind: Kind): Promise<void> {
-    if (bytes.length > MAX_FILE_BYTES) return limit('Transaction file bytes.');
+    if (bytes.length > this.#imageLimit(name)) return limit('Transaction file bytes.');
     if (this.fact(name) || !this.fact(parentOf(name))) return uncertain();
     await this.guard(name);
     this.budget.action();
@@ -305,7 +350,13 @@ export class TransactionFiles {
       await this.#parentChanged(name, true);
       this.#facts.set(name, {kind, stat: opened});
       await this.guard(name);
-      await handle.writeFile(bytes);
+      if (!this.#v2) await handle.writeFile(bytes);
+      else for (let offset = 0; offset < bytes.length;) {
+        this.budget.action();
+        const {bytesWritten} = await handle.write(bytes, offset, Math.min(this.chunkLimit, bytes.length - offset), offset);
+        if (!bytesWritten) return uncertain();
+        offset += bytesWritten;
+      }
       await handle.sync();
       const written = await handle.stat({bigint: true});
       if (!sameIdentity(opened, written) || written.nlink !== 1n || written.size !== BigInt(bytes.length)) return uncertain();

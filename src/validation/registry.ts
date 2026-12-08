@@ -6,9 +6,10 @@ import { parseYaml, canonicalJson, type ArtifactCodec } from '../infrastructure/
 import { InfrastructureError } from '../infrastructure/errors';
 import { PREFIXES, type RecordType } from '../contracts/models';
 import { OperationBudget } from '../resources/budget';
+import { isCandidatePolicy } from '../resources/policy';
 
 export const SCHEMA_IDS: Readonly<Record<RecordType, string>> = Object.freeze(Object.fromEntries(Object.keys(PREFIXES).map(t => [t, t.replace(/_/g, '-')])) as Record<RecordType, string>);
-export const ASSETS = Object.freeze(['harness-config', 'evidence', ...Object.values(SCHEMA_IDS), 'graph-edge', 'graph', 'source-inventory', 'source-snapshot', 'coverage', 'sync-state', 'sync-lock', 'recovery-plan', 'incremental-recovery-plan', 'manifest', 'upgrade-recovery-plan', 'migration-recovery-plan'] as const);
+export const ASSETS = Object.freeze(['harness-config', 'evidence', ...Object.values(SCHEMA_IDS), 'graph-edge', 'graph', 'source-inventory', 'source-snapshot', 'coverage', 'sync-state', 'sync-lock', 'recovery-plan', 'incremental-recovery-plan', 'recovery-plan-v2', 'incremental-recovery-plan-v2', 'manifest', 'upgrade-recovery-plan', 'migration-recovery-plan'] as const);
 const base = 'https://codexagentharness.local/schemas/';
 /** Registry accepts only shipped assets at the fixed package location. */
 export class SchemaRegistry {
@@ -32,13 +33,22 @@ export class SchemaRegistry {
  }
  /** Shape only: does not enforce domain lexical or endpoint rules. */
  validateSchemaOnly(name: string, input: unknown, codec?: ArtifactCodec): boolean {
-  if (codec?.budget.policy.laboratory && !this.failFast) {
+  if (codec?.budget.policy.scaled && !this.failFast) {
    return (laboratoryInstance ??= new SchemaRegistry(true)).validateSchemaOnly(name, input, codec);
   }
   const validate = this.#validators.get(name);
   if (!validate) throw new InfrastructureError('UNKNOWN_SCHEMA', 'Unknown schema identifier.');
   if (codec) return !!validate(canonicalJson(input, codec));
   try { return !!validate(canonicalJson(input)); } catch { return false; }
+ }
+
+ /** For an already detached, bounded value from the codec, which AJV only reads. */
+ validateOwnedSchema(name: string, input: unknown, codec: ArtifactCodec): boolean {
+  if (!isCandidatePolicy(codec.budget.policy)) return this.validateSchemaOnly(name, input, codec);
+  if (!this.failFast) return (laboratoryInstance ??= new SchemaRegistry(true)).validateOwnedSchema(name, input, codec);
+  const validate = this.#validators.get(name);
+  if (!validate) throw new InfrastructureError('UNKNOWN_SCHEMA', 'Unknown schema identifier.');
+  return !!validate(input);
  }
 }
 let instance: SchemaRegistry | undefined;

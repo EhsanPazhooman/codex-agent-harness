@@ -1,4 +1,5 @@
 import { InfrastructureError } from '../infrastructure/errors';
+import { ResourceLimitError } from '../resources/policy';
 import type { CliResult, Diagnostic } from '../types';
 
 const messages: Readonly<Record<string, string>> = {
@@ -38,7 +39,9 @@ export function failure(code: string): CliResult<never> {
 }
 
 export function failedException(error: unknown): CliResult<never> {
-  return failure(error instanceof InfrastructureError ? error.code : 'INTERNAL_ERROR');
+  const result = failure(error instanceof InfrastructureError ? error.code : 'INTERNAL_ERROR');
+  if (!result.ok && error instanceof ResourceLimitError) result.errors[0].resource = error.resource;
+  return result;
 }
 
 export function render<T>(result: CliResult<T>, json: boolean, human: (data: T) => string) {

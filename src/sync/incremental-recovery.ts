@@ -15,13 +15,18 @@ import { capture, captureRootInput, invalid, limit } from './intake';
 import { effectiveEntries, validateIncrementalRecoveryPlan, type IncrementalEnvelope } from './incremental-envelope';
 import { afterProved, beforeProved, clearIncrementalStage, incrementalImages, incrementalState, reverseEntries,
   verifyMarker, type EntryState, type JournalPhase } from './incremental-journal';
-import { discoverSlots, incrementalFramework, incrementalTargets, originalImages } from './incremental-layout';
+import { discoverSlots, incrementalFramework, incrementalStageDirectories, incrementalTargets, originalImages } from './incremental-layout';
 import { compatible, digest, evaluateProposal, imageFingerprint, proposedBytes, reportBytes } from './incremental-model';
 import { observeIncrementalSource, recheckIncrementalSource } from './incremental-source';
 import { binding, publishState, recoveryLeaseToken } from './journal';
 import { sameStamp, uncertain } from './observation';
 import { HARNESS, INVENTORY, LOCK, PLAN, STATE, STAGING } from './paths';
 import { INDEX, NEW, NEXT, OLD, RECOVERY_LOCK, WITNESS, TransactionBudget, TransactionFiles, decodeYaml, equalStamp } from './transaction-fs';
+import { OperationBudget } from '../resources/budget';
+import { withCandidateResources, withoutCandidateResources } from '../resources/transaction-admission';
+import { decodeRecoveryJournal } from './recovery-codec';
+import { ResourceLimitError } from '../resources/policy';
+import { recordCandidateLedger } from './transaction-admission';
 
 type Action = 'rollback' | 'finish' | 'cleanup';
 export interface SyncRecoveryDecision {
@@ -40,6 +45,7 @@ export interface SyncRecoveryReport {
   counts: Partial<Record<EntryState, number>>;
   actions: Action[];
   diagnostics: Diagnostic[];
+  journalVersion?: 2;
 }
 declare const inspectBrand: unique symbol;
 export interface SyncRecoveryInspection {
@@ -67,6 +73,7 @@ interface Observation {
   stateBytes: Buffer | null;
   nextBytes: Buffer | null;
   lockHash: string;
+  cleanupWithCandidateReader?: true;
 }
 const inspections = new WeakMap<SyncRecoveryInspection, {facts?: Observation; report: SyncRecoveryReport; spent: boolean}>();
 
@@ -125,7 +132,7 @@ function checkTemporary(fs: TransactionFiles, observation: Observation, next: Sy
 }
 
 async function observe(fs: TransactionFiles, owned?: {before: Observation; token: Buffer}): Promise<Observation> {
-  await incrementalFramework(fs, owned?.before.fs.fact('') ?? undefined);
+  await incrementalFramework(fs, owned?.before.fs.fact('') ?? undefined, true);
   if (owned) {
     if (!equalStamp(owned.before.fs.fact(HARNESS), fs.fact(HARNESS)) ||
         !equalStamp(owned.before.fs.fact(RECOVERY_LOCK), fs.fact(RECOVERY_LOCK)) ||
@@ -142,7 +149,13 @@ async function observe(fs: TransactionFiles, owned?: {before: Observation; token
   const common = {fs, transaction: lock.transaction_id, state, stateBytes, nextBytes, lockHash: fs.budget.hash(rawLock)};
   let observed: Observation;
   if (rawPlan) {
-    const envelope = validateIncrementalRecoveryPlan(decodeYaml(rawPlan));
+    const parsed = decodeRecoveryJournal(rawPlan, fs.budget.account);
+    const envelope = validateIncrementalRecoveryPlan(parsed.value, parsed.version, fs.budget.account);
+    if (parsed.version === 2) {
+      fs.budget.enableV2();
+      fs.enableV2();
+    }
+    await incrementalStageDirectories(fs);
     if (envelope.plan.transaction_id !== lock.transaction_id || !binding(envelope.plan.root_identity, fs.fact('')!)) return uncertain();
     const hash = fs.budget.hash(rawPlan);
     const phase = classifyState(fs, envelope, hash, state, stateBytes);
@@ -155,11 +168,26 @@ async function observe(fs: TransactionFiles, owned?: {before: Observation; token
         ? ['rollback', 'finish'] : ['rollback'];
     observed = {...common, envelope, hash, phase, states, actions};
   } else {
+    await incrementalStageDirectories(fs);
     if ([NEW, OLD, WITNESS].some(path => fs.fact(path)) || (state && state.phase !== 'completed')) return uncertain();
     const paths = await incrementalTargets(fs);
-    await originalImages(fs, paths);
+    // The durable terminal marker can outlive the journal during cleanup.
+    // A validated stored model allows cleanup only, with no plan-driven publication authority.
+    const cleanupWithCandidateReader = owned?.before.cleanupWithCandidateReader ? true : await (async () => {
+      try { await withoutCandidateResources(() => originalImages(fs, paths)); return false; }
+      catch (error) {
+        if (!state || !(error instanceof ResourceLimitError ||
+            error instanceof InfrastructureError && ['SYNC_LIMIT','NOT_PERSISTABLE','GRAPH_LIMIT'].includes(error.code))) throw error;
+        return true;
+      }
+    })();
+    if (cleanupWithCandidateReader) {
+      fs.budget.enableV2();
+      fs.enableV2();
+      await withCandidateResources(fs.budget.account, () => originalImages(fs, paths));
+    }
     observed = {...common, envelope: null, hash: state?.transaction_id === lock.transaction_id ? state.plan_hash : null,
-      phase: 'cleanup_only', states: [], actions: ['cleanup']};
+      phase: 'cleanup_only', states: [], actions: ['cleanup'], ...(cleanupWithCandidateReader ? {cleanupWithCandidateReader: true} : {})};
   }
   checkTemporary(fs, observed, next);
   await fs.verify();
@@ -175,23 +203,29 @@ function stampFacts(facts: Observation) {
 
 export async function inspectIncrementalRecovery(input: ProjectRoot): Promise<SyncRecoveryInspection> {
   const root = captureRootInput(input);
-  const budget = new TransactionBudget();
+  const budget = new TransactionBudget(new OperationBudget('transaction.io', undefined, 'unknown'));
   let report: SyncRecoveryReport;
   let facts: Observation | undefined;
   try {
     facts = await observe(new TransactionFiles(root, budget, true));
     const counts: SyncRecoveryReport['counts'] = {};
     for (const kind of facts.states) counts[kind] = (counts[kind] ?? 0) + 1;
+    const version = facts.envelope?.schema_version ?? (facts.cleanupWithCandidateReader ? 2 : 1);
     const partial = {status: facts.phase, transaction_id: facts.transaction, plan_hash: facts.hash,
-      state: facts.state, counts, actions: facts.actions, diagnostics: []};
-    const bytes = reportBytes([1, partial, stampFacts(facts), facts.lockHash,
-      facts.stateBytes ? budget.hash(facts.stateBytes) : null, facts.nextBytes ? budget.hash(facts.nextBytes) : null, facts.states]);
-    if (bytes.length > 1024 * 1024) return limit('Incremental recovery fingerprint bytes.');
+      state: facts.state, counts, actions: facts.actions, diagnostics: [], ...(version === 2 ? {journalVersion: 2 as const} : {})};
+    const payload = [version, partial, stampFacts(facts), facts.lockHash,
+      facts.stateBytes ? budget.hash(facts.stateBytes) : null, facts.nextBytes ? budget.hash(facts.nextBytes) : null, facts.states];
+    const bytes = version === 2
+      ? withCandidateResources(budget.account, () => reportBytes(payload))
+      : reportBytes(payload);
+    if (bytes.length > (version === 2 ? 4 : 1) * 1024 * 1024) return limit('Incremental recovery fingerprint bytes.');
     report = {...partial, fingerprint: budget.hash(bytes)};
+    recordCandidateLedger('incremental.recovery.inspected', budget.account);
   } catch (error) {
     facts = undefined;
     report = {status: 'blocked', transaction_id: null, plan_hash: null, state: null, counts: {}, actions: [],
-      diagnostics: [{code: error instanceof InfrastructureError && error.code === 'SYNC_LIMIT' ? 'SYNC_LIMIT' : 'RECOVERY_REQUIRED',
+      diagnostics: [{code: error instanceof InfrastructureError &&
+        ['SYNC_LIMIT', 'UNSUPPORTED_SCHEMA_VERSION'].includes(error.code) ? error.code : 'RECOVERY_REQUIRED',
         message: 'No safe incremental recovery action could be proved.'}],
       fingerprint: hashBytes(Buffer.from('incremental recovery blocked'))};
   }
@@ -202,7 +236,8 @@ export async function inspectIncrementalRecovery(input: ProjectRoot): Promise<Sy
 
 function compareObservations(before: Observation, after: Observation): void {
   if (!isDeepStrictEqual(stampFacts(before), stampFacts(after)) || before.lockHash !== after.lockHash ||
-      before.hash !== after.hash || before.phase !== after.phase || !isDeepStrictEqual(before.states, after.states) ||
+      before.hash !== after.hash || before.phase !== after.phase || before.cleanupWithCandidateReader !== after.cleanupWithCandidateReader ||
+      !isDeepStrictEqual(before.states, after.states) ||
       !isDeepStrictEqual(before.stateBytes, after.stateBytes) || !isDeepStrictEqual(before.nextBytes, after.nextBytes)) return uncertain();
 }
 
@@ -222,7 +257,10 @@ async function finishProof(facts: Observation) {
     baseline: old.snapshot, projectContext: plan.project_context, inventory: proposed.inventory, configHash: plan.config_hash,
   });
   if (!compatible(old.snapshot, proposed.inventory, plan.project_context) && review.rereviewReason === undefined) return invalid();
-  const factsAfter = evaluateProposal(old, imageFingerprint(images.before), proposed.records, proposed.semantic, proposed.structural,
+  const hashes = envelope.schema_version === 2
+    ? imageFingerprint(images.before, bytes => fs.budget.hash(bytes))
+    : imageFingerprint(images.before);
+  const factsAfter = evaluateProposal(old, hashes, proposed.records, proposed.semantic, proposed.structural,
     proposed.nodes, proposed.inventory, plan.project_context, review, source.comparison);
   if (!isDeepStrictEqual(factsAfter.snapshot, proposed.snapshot) ||
       !isDeepStrictEqual(factsAfter.projectedCoverage, proposed.coverage) ||
@@ -239,6 +277,9 @@ async function recover(before: Observation, action: Action): Promise<SyncRecover
   let owned: Observation | undefined;
   let mutated = false;
   try {
+    if (before.envelope?.schema_version === 2 || before.cleanupWithCandidateReader) {
+      original.budget.account.markMutation('recovery_required');
+    }
     const token = recoveryLeaseToken(original.fact('') ?? uncertain());
     await original.verify();
     await original.create(RECOVERY_LOCK, token);
@@ -298,6 +339,11 @@ async function recover(before: Observation, action: Action): Promise<SyncRecover
     await fs.verify();
     await fs.remove(RECOVERY_LOCK);
     await assertSyncReadable(fs.root);
+    if (envelope?.schema_version === 2 || current.cleanupWithCandidateReader) {
+      const terminal = outcome === 'cleanup_only' ? state?.outcome : outcome;
+      if (terminal) fs.budget.account.markMutation(terminal);
+    }
+    recordCandidateLedger(`incremental.recovery.${action}.executed`, fs.budget.account);
     return {transaction_id: current.transaction, plan_hash: hash, outcome, baselineAccepted: outcome === 'committed',
       synced: false, historicalState: state};
   } catch (error) {
@@ -325,5 +371,8 @@ export async function recoverIncrementalSync(inspection: SyncRecoveryInspection,
         Object.hasOwn(fields, 'projectContext'))) return invalid();
   if (hasLocalSyncOwner(owner.facts.fs.root)) throw new InfrastructureError('SYNC_LOCKED', 'A local sync owner is active.');
   owner.spent = true;
-  return recover(owner.facts, action as Action);
+  const facts = owner.facts;
+  return facts.envelope?.schema_version === 2 || facts.cleanupWithCandidateReader
+    ? withCandidateResources(facts.fs.budget.account, () => recover(facts, action as Action))
+    : recover(facts, action as Action);
 }

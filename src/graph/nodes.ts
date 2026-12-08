@@ -1,3 +1,4 @@
+import { operationBudget } from '../resources/transaction-admission';
 import { createKnowledgeIndexWithPreflight, type LocatedRecord, type KnowledgeIndex } from '../knowledge/index';
 import { validateSourceInventory, validateSourceInventoryForPersistence } from '../source/state-validation';
 import { makeIdentity, parseIdentity } from '../contracts/identities';
@@ -5,7 +6,7 @@ import type { SourceFileObservation, SourceInventory } from '../contracts/source
 import type { GraphNode } from '../contracts/models';
 import { InfrastructureError } from '../infrastructure/errors';
 import { preflightStructure } from './preflight';
-import { OperationBudget } from '../resources/budget';
+import type { OperationBudget } from '../resources/budget';
 import { NodeBudget } from './node-budget';
 import { canonicalJson, serializeYaml } from '../infrastructure/yaml';
 import type { QueryBudget } from '../context/budget';
@@ -63,9 +64,9 @@ function invalid(): never { throw new InfrastructureError('INVALID_CONTRACT', 'G
 function limit(): never { throw new InfrastructureError('GRAPH_LIMIT', 'Graph node input exceeds its resource limit.'); }
 const cmp = (a: string,b: string): number => a < b ? -1 : a > b ? 1 : 0;
 /** Builds owned node identities from validated records, inventory, and explicit observations. */
-export function buildNodeIndex(records: readonly LocatedRecord[], inventory: unknown, observations: readonly NodeObservation[] = [], operation = new OperationBudget('analysis.graph')): NodeIndex {
+export function buildNodeIndex(records: readonly LocatedRecord[], inventory: unknown, observations: readonly NodeObservation[] = [], operation = operationBudget('analysis.graph')): NodeIndex {
   if (!Array.isArray(observations) || Object.getPrototypeOf(observations) !== Array.prototype) return invalid();
-  const lab = operation.policy.laboratory;
+  const lab = operation.policy.scaled;
   if (lab) operation.charge('graph.observations',observations.length,'GRAPH_LIMIT','Graph node input exceeds its resource limit.');
   else if (observations.length > operation.limit('graph.observations')) return limit();
   if (!lab) {

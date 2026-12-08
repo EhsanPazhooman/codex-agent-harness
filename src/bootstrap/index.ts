@@ -1,3 +1,5 @@
+import { activeCandidateBudget, assertCandidateBinding, hasCandidateWriter, operationBudget } from '../resources/transaction-admission';
+import { candidatePhase } from '../sync/transaction-admission';
 import { createCandidateEngine, type BootstrapCandidate } from './candidate';
 import { isAbsolute, normalize, posix } from 'node:path';
 import { lstat } from 'node:fs/promises';
@@ -9,15 +11,15 @@ import { validateProjectContext } from '../source/snapshot';
 import { captureRoot, checkRoot, probeAbsence, type RootIdentity } from '../source/absence';
 import { MAX_FILE_BYTES, readBytes } from '../infrastructure/filesystem';
 import { hashBytes } from '../infrastructure/hashing';
-import { validateGraphReferences } from '../graph/validation';
+import { graphResourceDiagnostic, validateGraphReferences } from '../graph/validation';
 import { canonicalJson, parseYaml } from '../infrastructure/yaml';
-import { OperationBudget } from '../resources/budget';
 import { validateConfig } from '../config/validation';
 import { scanSourceInventory } from '../source/inventory';
-import { validateSourceInventoryForPersistence } from '../source/state-validation';
+import { validateSourceInventory, validateSourceInventoryForPersistence } from '../source/state-validation';
 import { analyzeProjectStructure, buildAnalyzedGraph, type ProjectStructuralResult } from '../analyzers';
 import { normalizeRelative, type ProjectRoot } from '../infrastructure/paths';
 import { InfrastructureError } from '../infrastructure/errors';
+import { ResourceLimitError } from '../resources/policy';
 import { guardUpgradeMarker } from '../sync/observation';
 import type { ProjectContext } from '../contracts/snapshot';
 import type { SourceInventory } from '../contracts/source';
@@ -35,6 +37,7 @@ const owners = new WeakMap<BootstrapPreparation, {
  root: ProjectRoot;
  identity: RootIdentity;
  exactIdentity: {dev: bigint; ino: bigint};
+ candidatePolicy?: string;
  analysis: ProjectStructuralResult;
  report: BootstrapPreparationReport;
 }>();
@@ -76,13 +79,14 @@ interface TransactionReadBudget {
 async function configBytes(root: ProjectRoot, identity: RootIdentity | undefined, guard?: () => Promise<void>,
  budget?: TransactionReadBudget): Promise<Buffer> {
  const name = 'harness.yaml';
+ const measured = !!activeCandidateBudget();
  try {
   return await readBytes(root, name, {kind: 'configuration'}, MAX_FILE_BYTES, budget ? 2000 : Infinity,
    budget ? () => budget.visit() : undefined, undefined, {
    maxBytes: MAX_FILE_BYTES + 1,
-   onRead: () => {},
+   onRead: bytes => { if (measured) budget?.read(bytes); },
    beforeContentRead: async () => {
-    budget?.read(MAX_FILE_BYTES);
+    if (!measured) budget?.read(MAX_FILE_BYTES);
     if (identity) {
      try { await checkRoot(root, identity); } catch { change(); }
     }
@@ -115,6 +119,8 @@ export async function prepareBootstrap(root:ProjectRoot, projectContext:unknown,
  const context = readProjectContext(projectContext);
  const captured = await captureRoot({canonical});
  const exactIdentity = await exactRoot(captured.root);
+ const candidateBudget = activeCandidateBudget();
+ if (hasCandidateWriter()) assertCandidateBinding(captured.root, context, exactIdentity);
  const guardUpgrade = guardUpgradeMarker(captured.root);
  async function ensureRoot(): Promise<void> {
   await guardUpgrade();
@@ -135,22 +141,33 @@ export async function prepareBootstrap(root:ProjectRoot, projectContext:unknown,
   () => checkExactRoot(captured.root, exactIdentity)));
  const bytes = await readConfig();
  let text:string; try { text=new TextDecoder('utf-8',{fatal:true}).decode(bytes); } catch { throw new InfrastructureError('INVALID_UTF8','File is not valid UTF-8.'); }
- const storage = new OperationBudget('artifact.validate');
+ const storage = operationBudget('artifact.validate');
  const config=validateConfig(parseYaml(text,{artifact:'configuration',budget:storage.child('artifact.parse')}));
  const configHash=hashBytes(bytes);
- const scan = () => observe(() => scanSourceInventory(captured.root, config.source));
- const firstScan = await scan();
- const inventory = validateSourceInventoryForPersistence(firstScan, storage);
- const analysis = await observe(() => analyzeProjectStructure(captured.root, inventory, configPath === undefined ? undefined : {configPath}));
+ const scan = () => observe(() => scanSourceInventory(captured.root, config.source, {}, candidateBudget));
+ const firstScan = await candidatePhase('source.inventory.scan', scan);
+ if (candidateBudget) {
+  const minimumNodes = firstScan.files.reduce((sum, file) => sum + (file.read_status === 'hashed' ? 11 : 7), 1);
+  candidateBudget.check('storage.inventory.parser_nodes', minimumNodes, 'lower_bound', 'NOT_PERSISTABLE',
+   'Inventory exceeds the writer materialization envelope.');
+ }
+ const inventory = candidateBudget ? validateSourceInventory(firstScan, storage) : validateSourceInventoryForPersistence(firstScan, storage);
+ const analysis = await candidatePhase('source.analyzer', () =>
+  observe(() => analyzeProjectStructure(captured.root, inventory, configPath === undefined ? undefined : {configPath})));
  if (analysis.files.some(file => file.status === 'changed' || file.reason === 'directory_changed') ||
      analysis.outcomes.some(outcome => outcome.reason === 'config_changed')) return change();
  const {nodes} = buildAnalyzedGraph(analysis, [], {schema_version: 1, edges: []});
  const graph = validateGraphReferences({schema_version: 1, edges: analysis.edges}, 'structural_analysis', nodes);
- if (!graph.ok) throw new InfrastructureError(graph.diagnostics[0]?.code ?? 'INVALID_CONTRACT', 'Structural graph validation failed.');
+ if (!graph.ok) {
+  const code = graph.diagnostics[0]?.code ?? 'INVALID_CONTRACT';
+  const resource = candidateBudget ? graphResourceDiagnostic(graph) : undefined;
+  if (resource) throw new ResourceLimitError(code, 'Structural graph validation exceeded capacity.', resource);
+  throw new InfrastructureError(code, 'Structural graph validation failed.');
+ }
  const structuralGraph = graph.graph.document();
  const hashes=new Map(inventory.files.filter(f=>f.read_status==='hashed').map(f=>[f.path,f.hash]));
  if(analysis.candidates.some(c=>hashes.get(c.path)!==c.hash || c.levels.some(l=>l!=='structural'&&l!=='dependency'))) return invalid();
- const secondScan = await scan();
+ const secondScan = await candidatePhase('source.inventory.scan', scan);
  let again: Buffer;
  try { again = await readConfig(); } catch { return change(); }
  // Both scans use the same canonical ordering. The first already passed persistence validation.
@@ -171,7 +188,8 @@ export async function prepareBootstrap(root:ProjectRoot, projectContext:unknown,
  };
  const owner: BootstrapPreparation = Object.freeze({report: () => structuredClone(owners.get(owner)!.report)});
  await ensureRoot();
- owners.set(owner, {root: captured.root, identity: captured.identity, exactIdentity, analysis, report});
+ owners.set(owner, {root: captured.root, identity: captured.identity, exactIdentity, analysis, report,
+  candidatePolicy: candidateBudget?.policy.identity});
  return owner;
 }
 
@@ -213,7 +231,7 @@ export function approvedBootstrapHandoff(candidate: import('./candidate').Approv
 
 /** Re-observe the complete inventory under an already checked bootstrap root. */
 export async function recheckBootstrapSource(root: ProjectRoot, identity: RootIdentity | undefined, configHash: string,
- expected: SourceInventory, extraManagedExclusions = 0, guard?: () => Promise<void>, budget?: TransactionReadBudget): Promise<void> {
+ expected: SourceInventory, extraManagedExclusions = 0, guard?: () => Promise<void>, budget?: TransactionReadBudget): Promise<SourceInventory> {
  const ensure = async () => { if (identity) await checkRoot(root, identity); await guard?.(); };
  const readHash = async () => {
   const bytes = await configBytes(root, identity, guard, budget);
@@ -222,14 +240,19 @@ export async function recheckBootstrapSource(root: ProjectRoot, identity: RootId
  try {
   await ensure();
   if (await readHash() !== configHash) return change();
-  const current = validateSourceInventoryForPersistence(await scanSourceInventory(root, expected.scope));
+  const capacity = activeCandidateBudget();
+  const discovered = await candidatePhase('source.inventory.recheck', () => scanSourceInventory(root, expected.scope, {}, capacity));
+  const current = capacity ? validateSourceInventory(discovered, capacity) : validateSourceInventoryForPersistence(discovered);
   const inventory = extraManagedExclusions === 0 ? expected : {
    ...expected, exclusions: {...expected.exclusions, mandatory: expected.exclusions.mandatory + extraManagedExclusions},
   };
-  if (!isDeepStrictEqual(current, extraManagedExclusions || guard ? canonicalJson(inventory) : inventory)) return change();
+  if (!isDeepStrictEqual(current, extraManagedExclusions || guard
+   ? canonicalJson(inventory, capacity ? {artifact: 'inventory', budget: capacity} : undefined) : inventory)) return change();
   if (await readHash() !== configHash) return change();
   await ensure();
+  return current;
  } catch (error) {
+  if (error instanceof ResourceLimitError && activeCandidateBudget()) throw error;
   if (budget && error instanceof InfrastructureError && ['SYNC_LIMIT', 'RECOVERY_REQUIRED'].includes(error.code)) throw error;
   return change();
  }
@@ -239,6 +262,9 @@ export async function validateBootstrapCandidate(preparation: BootstrapPreparati
  const state = owners.get(preparation);
  if (!state) return invalid();
  const {root, identity, report, exactIdentity} = state;
+ const budget = activeCandidateBudget();
+ if (budget?.policy.identity !== state.candidatePolicy) return invalid();
+ if (budget) assertCandidateBinding(root, report.projectContext, exactIdentity, 'bootstrap');
  let marker: ReturnType<typeof guardUpgradeMarker> | undefined;
  const guardUpgrade = () => (marker ??= guardUpgradeMarker(root))();
  const recheck = async () => {

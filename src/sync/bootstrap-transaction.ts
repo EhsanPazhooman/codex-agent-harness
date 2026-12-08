@@ -1,3 +1,4 @@
+import { activeCandidateBudget, assertCandidateBinding, operationBudget } from '../resources/transaction-admission';
 import { isDeepStrictEqual } from 'node:util';
 import { approvedBootstrapHandoff, recheckBootstrapSource } from '../bootstrap';
 import { isWellFormedText, makeIdentity, parseIdentity } from '../contracts/identities';
@@ -5,14 +6,13 @@ import type { ProjectContext } from '../contracts/snapshot';
 import { validateDatabaseIntegrity } from '../database/integrity';
 import { mergeGraphDocuments } from '../graph/merge';
 import { buildNodeIndex, type NodeObservation } from '../graph/nodes';
-import { validateGraphReferences } from '../graph/validation';
+import { graphResourceDiagnostic, validateGraphReferences } from '../graph/validation';
 import { InfrastructureError } from '../infrastructure/errors';
 import { MAX_FILE_BYTES } from '../infrastructure/filesystem';
 import { canonicalJson } from '../infrastructure/yaml';
-import { OperationBudget } from '../resources/budget';
 import { calculateSourceCoverage, validateSourceCoverageForPersistence } from '../source/coverage';
-import { validateSourceSnapshotForPersistence } from '../source/snapshot';
-import { validateSourceInventoryForPersistence } from '../source/state-validation';
+import { validateSourceSnapshot, validateSourceSnapshotForPersistence } from '../source/snapshot';
+import { validateSourceInventory, validateSourceInventoryForPersistence } from '../source/state-validation';
 import { validateGraphDocument, validateKnowledgeRecord } from '../validation/validator';
 import type { RecoveryPlan } from './contracts';
 import { invalid, limit } from './intake';
@@ -22,6 +22,9 @@ import { localIdentity, sameIdentity, uncertain } from './observation';
 import { BOOTSTRAP_DIRECTORIES, HARNESS, INVENTORY, LOCK, PLAN, SNAPSHOT, STATE, STAGING, managedArtifact } from './paths';
 import { INDEX, NEW, NEXT, OLD, RECOVERY_LOCK, TransactionBudget, TransactionFiles, decodeYaml, slot } from './transaction-fs';
 import { readBootstrapLease, type SyncLock } from './index';
+import { candidateImageLimit, candidateImageSetLimit, candidateKnowledgeRecords, ResourceLimitError } from '../resources/policy';
+import { admitV2Transaction, checkV2RecoveryLayout, measureWork } from './transaction-admission';
+import { decodeRecoveryJournal } from './recovery-codec';
 
 type Handoff = ReturnType<typeof approvedBootstrapHandoff>;
 type Directory = RecoveryPlan['directories'][number];
@@ -48,13 +51,19 @@ function directoryIdentity(stamps: Handoff['exactStamps'], path: string) {
 /** Performs shape, exact image and journal admission before taking the lease. */
 export function bootstrapProposal(handoff: Handoff, budget: TransactionBudget) {
   const approved = handoff.plan;
+  const capacity = activeCandidateBudget();
+  if (capacity?.policy.identity !== approved.resourcePolicy?.identity) return invalid();
+  if (capacity) assertCandidateBinding(handoff.root, approved.projectContext, handoff.exactIdentity, 'bootstrap');
+  const version = capacity ? 2 : 1;
+  const sizeLimit = capacity ? candidateImageLimit : MAX_FILE_BYTES;
+  const imageSetLimit = capacity ? candidateImageSetLimit : 24 * MAX_FILE_BYTES;
   const artifacts = new Map<string, Buffer>();
   const entries: RecoveryPlan['entries'] = [];
   let total = 0;
   for (const artifact of approved.artifacts) {
-    if (artifact.content.length > MAX_FILE_BYTES || artifact.sizeBytes > MAX_FILE_BYTES) return limit('Bootstrap artifact bytes.');
+    if (artifact.content.length > sizeLimit || artifact.sizeBytes > sizeLimit) return limit('Bootstrap artifact bytes.');
     const size = Buffer.byteLength(artifact.content);
-    if (size > MAX_FILE_BYTES || (total += size) > 24 * MAX_FILE_BYTES) return limit('Bootstrap artifact bytes.');
+    if (size > sizeLimit || (total += size) > imageSetLimit) return limit('Bootstrap artifact bytes.');
     if (size !== artifact.sizeBytes || !isWellFormedText(artifact.content) || artifacts.has(artifact.path)) return invalid();
     const bytes = Buffer.from(artifact.content);
     if (budget.hash(bytes) !== artifact.sha256) return invalid();
@@ -63,7 +72,8 @@ export function bootstrapProposal(handoff: Handoff, budget: TransactionBudget) {
   }
   entries.sort((a, b) => a.path === b.path ? 0 : a.path === SNAPSHOT ? 1 : b.path === SNAPSHOT || a.path < b.path ? -1 : 1);
   const template = {
-    schema_version: 1, transaction_id: '0'.repeat(32), mode: 'bootstrap',
+    schema_version: version, ...(capacity ? {policy_identity: capacity.policy.identity} : {}),
+    transaction_id: '0'.repeat(32), mode: 'bootstrap',
     root_identity: {dev: String(handoff.exactIdentity.dev), ino: String(handoff.exactIdentity.ino)},
     project_context: approved.projectContext, config_hash: approved.configHash, scope_fingerprint: approved.scopeFingerprint,
     inventory_hash: approved.inventoryHash, approval_fingerprint: approved.fingerprint, approval_reason: approved.decision.reason,
@@ -72,10 +82,11 @@ export function bootstrapProposal(handoff: Handoff, budget: TransactionBudget) {
     })),
     entries, acceptance_last: SNAPSHOT,
   };
-  const plan = bootstrapPlan(template);
-  manifestBytes(plan, !handoff.exactStamps[HARNESS]);
+  const plan = bootstrapPlan(template, version, capacity);
+  const manifest = manifestBytes(plan, !handoff.exactStamps[HARNESS], capacity);
+  const measureModel = capacity && measureWork(capacity);
   verifyBootstrapArtifacts(plan, artifacts);
-  return {handoff, artifacts, template};
+  return {handoff, artifacts, template, plan, plannedManifestBytes: manifest.length, modelWork:measureModel?.()};
 }
 
 export function verifyBootstrapArtifacts(plan: RecoveryPlan, artifacts: ReadonlyMap<string, Buffer>) {
@@ -85,10 +96,15 @@ export function verifyBootstrapArtifacts(plan: RecoveryPlan, artifacts: Readonly
 /** Pure validation of a complete managed image, including B-R01 declaration provenance. */
 export function verifyManagedArtifacts(artifacts: ReadonlyMap<string, Buffer>,
     expected?: Pick<RecoveryPlan, 'project_context' | 'scope_fingerprint' | 'entries'>) {
-  const budget = new OperationBudget('artifact.parse');
+  const budget = operationBudget('artifact.parse');
+  if (budget.policy.scaled) {
+    let knowledgeBytes = 0;
+    for (const [path, bytes] of artifacts) if (managedArtifact(path) === 'knowledge_record') knowledgeBytes += bytes.length;
+    budget.requireHeadroom('knowledge.raw_bytes', knowledgeBytes, 'KNOWLEDGE_LIMIT', 'Managed Knowledge image bytes.');
+  }
   const parse = (path: string) => decodeYaml(artifacts.get(path) ?? uncertain(), managedArtifact(path), budget);
-  const inventory = validateSourceInventoryForPersistence(parse(INVENTORY));
-  const snapshot = validateSourceSnapshotForPersistence(parse(SNAPSHOT));
+  const inventory = budget.policy.scaled ? validateSourceInventory(parse(INVENTORY), budget) : validateSourceInventoryForPersistence(parse(INVENTORY));
+  const snapshot = budget.policy.scaled ? validateSourceSnapshot(parse(SNAPSHOT), budget) : validateSourceSnapshotForPersistence(parse(SNAPSHOT));
   const coverage = validateSourceCoverageForPersistence(parse('.harness/coverage.yaml'));
   if ((expected && (!isDeepStrictEqual(snapshot.project_context, expected.project_context) ||
       inventory.scope_fingerprint !== expected.scope_fingerprint)) ||
@@ -101,6 +117,8 @@ export function verifyManagedArtifacts(artifacts: ReadonlyMap<string, Buffer>,
   const semantic = validateGraphDocument(parse('project-knowledge/graph/relationships.yaml'), 'semantic_review');
   const recordPaths = (expected ? expected.entries.map(entry => entry.path) : [...artifacts.keys()])
     .filter(path => path.startsWith('project-knowledge/') && path !== 'project-knowledge/graph/relationships.yaml');
+  if (budget.policy.scaled) budget.checkCeiling('knowledge.records', candidateKnowledgeRecords,
+    recordPaths.length, 'exact', 'KNOWLEDGE_LIMIT', 'Managed Knowledge model records.');
   const records = recordPaths.map(path => ({path, record: validateKnowledgeRecord(parse(path))}));
   const observations = new Map<string, NodeObservation>();
   for (const edge of structural.edges) {
@@ -114,6 +132,11 @@ export function verifyManagedArtifacts(artifacts: ReadonlyMap<string, Buffer>,
   const nodes = buildNodeIndex(records, inventory, [...observations.values()]);
   const sourceGraph = validateGraphReferences(structural, 'structural_analysis', nodes);
   const semanticGraph = validateGraphReferences(semantic, 'semantic_review', nodes);
+  if (budget.policy.scaled) for (const graph of [sourceGraph, semanticGraph]) {
+    if (graph.ok) continue;
+    const resource = graphResourceDiagnostic(graph);
+    if (resource) throw new ResourceLimitError(graph.diagnostics[0]?.code ?? 'GRAPH_LIMIT', 'Managed graph capacity exceeded.', resource);
+  }
   if (!sourceGraph.ok || !semanticGraph.ok || !validateDatabaseIntegrity(mergeGraphDocuments(sourceGraph.graph, semanticGraph.graph)).ok) return uncertain();
   return {inventory, snapshot, coverage, records, structural, semantic, nodes};
 }
@@ -156,6 +179,7 @@ export async function publishBootstrap(proposal: ReturnType<typeof bootstrapProp
     beginStaging: () => void): Promise<BootstrapApplyResult> {
   const lease = readBootstrapLease(owner, proposal);
   const fs = new TransactionFiles(proposal.handoff.root, budget);
+  if (proposal.plan.schema_version === 2) fs.enableV2();
   try { return await performBootstrap(proposal, fs, lease, beginStaging); }
   catch (error) {
     if (fs.has('') && fs.has(HARNESS)) await fs.guard();
@@ -173,10 +197,12 @@ async function performBootstrap(proposal: ReturnType<typeof bootstrapProposal>, 
   await targetLayout(fs, {...template, directories: []} as RecoveryPlan);
   if (template.entries.some(entry => fs.fact(entry.path))) return uncertain();
   const directories = physicalLayout(fs, handoff, lease);
-  const plan = bootstrapPlan({...template, directories, transaction_id: lock.transaction_id, root_identity: lock.root_identity});
+  const version = proposal.plan.schema_version;
+  const plan = bootstrapPlan({...template, directories, transaction_id: lock.transaction_id, root_identity: lock.root_identity},
+    version, budget.account);
   await slotLayout(fs, plan);
   if (plan.entries.some((_, index) => fs.fact(slot(index)))) return uncertain();
-  const manifest = manifestBytes(plan, !handoff.exactStamps[HARNESS]);
+  const manifest = manifestBytes(plan, !handoff.exactStamps[HARNESS], budget.account);
   const plan_hash = budget.hash(manifest);
   const fresh = async () => {
     // The source scanner counts each fixed excluded root directory once.
@@ -185,11 +211,19 @@ async function performBootstrap(proposal: ReturnType<typeof bootstrapProposal>, 
       handoff.inventory.scope.include.length ? added : 0, () => fs.guard(), budget);
   };
   await fs.verify();
+  const sourceWork = version === 2 ? measureWork(budget.account) : undefined;
   await fresh();
+  if (version === 2) {
+    checkV2RecoveryLayout(fs, plan);
+    await admitV2Transaction(fs.root, budget.account, plan, manifest.length, 0,
+      {source:sourceWork?.(), model:proposal.modelWork});
+  }
   beginStaging();
+  if (version === 2) budget.account.markMutation('recovery_required');
   if (!fs.fact(STAGING)) await fs.mkdir(STAGING);
   await fs.create(PLAN, manifest);
-  if (!isDeepStrictEqual(bootstrapPlan(decodeYaml(await fs.read(PLAN), 'recovery_metadata')), plan)) return uncertain();
+  const written = decodeRecoveryJournal(await fs.read(PLAN), budget.account, true);
+  if (written.version !== version || !isDeepStrictEqual(bootstrapPlan(written.value, version, budget.account), plan)) return uncertain();
   await fs.mkdir(NEW);
   for (const [index, entry] of plan.entries.entries()) await fs.create(slot(index), artifacts.get(entry.path)!, 'pair');
   await fs.verify();
@@ -235,6 +269,7 @@ async function performBootstrap(proposal: ReturnType<typeof bootstrapProposal>, 
 }
 
 export function bootstrapFailure(error: unknown): never {
+  if (error instanceof ResourceLimitError) throw error;
   if (error instanceof InfrastructureError &&
       ['INVALID_CONTRACT', 'PREPARATION_CHANGED', 'INVALID_PROJECT_ROOT', 'SYNC_LIMIT', 'SYNC_LOCKED', 'RECOVERY_REQUIRED'].includes(error.code)) throw error;
   return uncertain();

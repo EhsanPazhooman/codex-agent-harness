@@ -12,7 +12,9 @@ import { InfrastructureError } from '../infrastructure/errors';
 import { sourceDecision, type ScopeDecision } from '../infrastructure/scope';
 import type { QueryBudget } from './budget';
 import { reserve, reserveUnits } from './selection-work';
-import { chargeConstructionText as add, constructionLimit as limit, constructionLimits as limits, ownerCopyLimits } from './construction';
+import { chargeConstructionText as add, constructionLimit as limit, constructionLimits, ownerCopyLimits } from './construction';
+import { activeCandidateBudget } from '../resources/transaction-admission';
+import { candidateKnowledgeRecords } from '../resources/policy';
 
 declare const brand: unique symbol;
 export interface QueryContext { readonly [brand]: never }
@@ -30,7 +32,13 @@ function invalid():never { throw new InfrastructureError('INVALID_CONTRACT','Inv
 export function createQueryContext(index:GraphIndex, projectContext:unknown, acceptedBaseline:unknown|null):QueryContext {
  const nodes=graphIndexContext(index); if(!nodes) return invalid();
  if(projectContext===null || acceptedBaseline===undefined) return invalid();
- preflightContextInput(projectContext); if(acceptedBaseline!==null) preflightContextInput(acceptedBaseline);
+ const budget = activeCandidateBudget();
+ const limits = budget ? {
+  ...constructionLimits, nodes:budget.limit('graph.nodes'), observations:budget.limit('graph.observations'),
+  knowledge:candidateKnowledgeRecords, identityBytes:budget.limit('graph.node_identity_bytes'), decodedBytes:budget.limit('graph.node_identity_bytes'),
+  titleDescriptionBytes:budget.limit('knowledge.canonical_bytes'),
+ } : constructionLimits;
+ preflightContextInput(projectContext); if(!budget && acceptedBaseline!==null) preflightContextInput(acceptedBaseline);
  const context=validateProjectContext(projectContext);
  const baseline=acceptedBaseline===null?null:validateSourceSnapshotForPersistence(acceptedBaseline);
  const inventory=ownedInventory(nodes), knowledge=ownedKnowledge(nodes); if(!inventory||!knowledge) return invalid();
@@ -86,7 +94,11 @@ export function createQueryContext(index:GraphIndex, projectContext:unknown, acc
   nodes:ownedNodes.length,knowledge:ownedRecords.length,files,observations,
   identityBytes,decodedBytes,textBytes,scopeBytes,projectBytes,kindAndLifecycleBytes,utf8ScanUnits,parseWork,
   ownerCopies:{nodeEntries:ownedNodes.length,knowledgeEntries:ownedRecords.length,
-   inventoryFiles:inventory.files.length,inventoryIssues:inventory.issues.length,limits:ownerCopyLimits},
+   inventoryFiles:inventory.files.length,inventoryIssues:inventory.issues.length,limits:budget ? {
+    nodeIdentityBytes:limits.identityBytes, knowledgeCanonicalBytes:limits.titleDescriptionBytes,
+    knowledgePathBytes:budget.limit('knowledge.path_bytes'), inventoryYamlBytes:budget.limit('storage.inventory.bytes'),
+    inventoryTreeNodes:budget.limit('storage.inventory.structured_nodes'),
+   } : ownerCopyLimits},
  };
  const handle=Object.freeze({}) as QueryContext;
  states.set(handle,{graph:index,nodes,entries,scope,projectContext:context,coverage,counts});

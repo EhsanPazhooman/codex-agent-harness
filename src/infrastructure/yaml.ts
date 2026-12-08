@@ -4,7 +4,8 @@ import { InfrastructureError } from './errors';
 import { readText, type Access } from './filesystem';
 import type { ProjectRoot } from './paths';
 import { OperationBudget } from '../resources/budget';
-import { artifactResource, assertPublicationPolicy, resourceRegistry, type YamlArtifact } from '../resources/policy';
+import { artifactResource, assertPublicationPolicy, isCandidatePolicy, resourceRegistry, usesBoundedArtifact, type YamlArtifact } from '../resources/policy';
+import { hasCandidateWriter, operationBudget } from '../resources/transaction-admission';
 import { preflightLaboratoryYaml } from './yaml-preflight';
 
 export type JsonValue = null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue };
@@ -37,14 +38,14 @@ function cloneJson(value: unknown, bounded: boolean, artifact: YamlArtifact, bud
   const entriesId = artifactResource(artifact, 'entries');
   const mappingId = artifactResource(artifact, 'mapping_entries');
   // The legacy structural refusal code is part of the existing contract.
-  const structureCode = budget.policy.laboratory ? 'YAML_LIMIT' : 'INVALID_YAML';
-  const message = budget.policy.laboratory ? structureMessage : invalidMessage;
+  const structureCode = usesBoundedArtifact(budget.policy, artifact) ? 'YAML_LIMIT' : 'INVALID_YAML';
+  const message = usesBoundedArtifact(budget.policy, artifact) ? structureMessage : invalidMessage;
   let count = 0;
   let bytes = 0;
   function charge(s: string, depth: number): void {
-    if (!bounded && !budget.policy.laboratory) return;
+    if (!bounded && !usesBoundedArtifact(budget.policy, artifact)) return;
     const amount = Buffer.byteLength(s, 'utf8');
-    if (budget.policy.laboratory) budget.check(scalarId, amount, 'exact', 'YAML_LIMIT', structureMessage);
+    if (usesBoundedArtifact(budget.policy, artifact)) budget.check(scalarId, amount, 'exact', 'YAML_LIMIT', structureMessage);
     bytes += amount;
     budget.check(bytesId, bytes, 'lower_bound', 'YAML_LIMIT', outputMessage);
     budget.charge('work.codec_bytes', amount, 'YAML_LIMIT', outputMessage);
@@ -79,7 +80,7 @@ function cloneJson(value: unknown, bounded: boolean, artifact: YamlArtifact, bud
     ancestors.add(v);
     let result: JsonValue;
     if (Array.isArray(v)) {
-      if (budget.policy.laboratory) budget.check(entriesId, v.length, 'exact', structureCode, message);
+      if (usesBoundedArtifact(budget.policy, artifact)) budget.check(entriesId, v.length, 'exact', structureCode, message);
       budget.check(nodeId, count + v.length, 'lower_bound', structureCode, message);
       if (Object.getOwnPropertyNames(v).length !== v.length + 1 || Object.getOwnPropertySymbols(v).length) return invalid();
       const out: JsonValue[] = [];
@@ -93,7 +94,7 @@ function cloneJson(value: unknown, bounded: boolean, artifact: YamlArtifact, bud
       if (Object.getOwnPropertySymbols(v).length) return invalid();
       const out: { [key: string]: JsonValue } = Object.create(null);
       const keys = Object.getOwnPropertyNames(v);
-      if (budget.policy.laboratory) budget.check(mappingId, keys.length, 'exact', structureCode, message);
+      if (usesBoundedArtifact(budget.policy, artifact)) budget.check(mappingId, keys.length, 'exact', structureCode, message);
       budget.check(nodeId, count + keys.length * 2, 'lower_bound', structureCode, message);
       for (const key of keys.sort()) {
         visit(depth + 1);
@@ -118,7 +119,7 @@ export function parseYaml(text: string, codec?: ArtifactCodec): JsonValue {
   budget.charge('work.codec_bytes', bytes, 'YAML_LIMIT', message);
   const release = budget.reserve('retained.codec_input_bytes', bytes, 'YAML_LIMIT', message);
   try {
-    if (budget.policy.laboratory) preflightLaboratoryYaml(text, artifact, budget);
+    if (usesBoundedArtifact(budget.policy, artifact)) preflightLaboratoryYaml(text, artifact, budget);
     return parseAdmittedYaml(text, artifact, budget);
   } finally { release(); }
 }
@@ -144,7 +145,7 @@ function parseAdmittedYaml(text: string, artifact: YamlArtifact, budget: Operati
     budget.charge('work.structured_visits', 1, 'YAML_LIMIT', structureMessage);
     if (node === null) continue;
     if (isAlias(node) || node.anchor || node.tag) return invalid();
-    if (budget.policy.laboratory && isScalar(node) && typeof node.value === 'string') {
+    if (usesBoundedArtifact(budget.policy, artifact) && isScalar(node) && typeof node.value === 'string') {
       budget.check(artifactResource(artifact, 'scalar_bytes'), Buffer.byteLength(node.value), 'exact',
         'YAML_LIMIT', structureMessage);
     }
@@ -164,7 +165,7 @@ function parseAdmittedYaml(text: string, artifact: YamlArtifact, budget: Operati
 export function serializeYaml(value: unknown, codec?: ArtifactCodec): string {
   const artifact = codec?.artifact ?? 'yaml';
   const budget = codec?.budget ?? new OperationBudget('artifact.serialize');
-  const emission = budget.policy.laboratory ? {bytes: 0} : undefined;
+  const emission = usesBoundedArtifact(budget.policy, artifact) ? {bytes: 0} : undefined;
   const data = cloneJson(value, true, artifact, budget, emission);
   const release = budget.reserve('retained.codec_emission_bytes', emission?.bytes ?? 0, 'YAML_LIMIT', outputMessage);
   try {
@@ -172,12 +173,12 @@ export function serializeYaml(value: unknown, codec?: ArtifactCodec): string {
     const bytes = Buffer.byteLength(output, 'utf8');
     budget.check(artifactResource(artifact, 'bytes'), bytes, 'exact', 'YAML_LIMIT', outputMessage);
     budget.charge('work.codec_bytes', bytes, 'YAML_LIMIT', outputMessage);
-    if (budget.policy.laboratory) preflightLaboratoryYaml(output, artifact, budget);
+    if (usesBoundedArtifact(budget.policy, artifact)) preflightLaboratoryYaml(output, artifact, budget);
     return output;
   } finally { release(); }
 }
-export function serializePublishedYaml(value: unknown, artifact: YamlArtifact, budget = new OperationBudget('artifact.publish')): string {
-  assertPublicationPolicy(budget.policy);
+export function serializePublishedYaml(value: unknown, artifact: YamlArtifact, budget = operationBudget('artifact.publish')): string {
+  if (!isCandidatePolicy(budget.policy) || !hasCandidateWriter()) assertPublicationPolicy(budget.policy);
   return serializeYaml(value, {artifact, budget});
 }
 export async function readYaml(root: ProjectRoot, identity: string, access: Access): Promise<JsonValue> {
