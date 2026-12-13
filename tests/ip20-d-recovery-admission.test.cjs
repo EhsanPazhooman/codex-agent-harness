@@ -1,6 +1,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const { writeFileSync } = require('node:fs');
 const fs = require('node:fs/promises');
 const { spawnSync } = require('node:child_process');
 const { channel } = require('node:diagnostics_channel');
@@ -18,8 +19,15 @@ const snapshot = '.harness/source-snapshot.yaml';
 const ledger = channel('codexagentharness.candidate.ledger');
 const actionId = 'work.transaction_actions';
 const close = 672;
+const receiptLimit = 2*1024*1024;
 
-async function worker(root, count) {
+function writeReceipt(path, receipt) {
+  const bytes = Buffer.from(JSON.stringify(receipt));
+  assert.ok(bytes.length <= receiptLimit,'Worker receipt exceeds 2 MiB');
+  writeFileSync(path,bytes,{flag:'wx',mode:0o600});
+}
+
+async function worker(root, count, receiptPath) {
   const trace = [];
   ledger.subscribe(event => trace.push(event));
   return withCandidateTransaction(root,project,'bootstrap',async()=>{
@@ -42,13 +50,14 @@ async function worker(root, count) {
     fs.link = async (target,path)=>{
       await link(target,path);
       if (path === join(root.canonical,snapshot)) {
-        console.log(JSON.stringify({event:'interrupted',trace,artifacts:report.artifacts}));
+        // The scratch receipt must be complete before the deliberate crash.
+        writeReceipt(receiptPath,{event:'interrupted',trace,artifacts:report.artifacts});
         process.exit(72);
       }
     };
     try { await sync.applyBootstrap(approval); }
     catch (error) {
-      console.log(JSON.stringify({event:'refused',trace,code:error.code,resource:error.resource}));
+      writeReceipt(receiptPath,{event:'refused',trace,code:error.code,resource:error.resource});
       process.exitCode = 4;
     }
   });
@@ -78,21 +87,34 @@ async function endpoints(root, prefix = '', found = {}) {
   return found;
 }
 
-function runWorker(root,count) {
-  const proc = spawnSync(process.execPath,['--max-old-space-size=384',__filename,'--worker',root.canonical,String(count)],
-    {timeout:300_000,encoding:'utf8',maxBuffer:2*1024*1024});
-  assert.ifError(proc.error);
-  assert.equal(proc.stderr,'');
-  return {exit:proc.status,receipt:JSON.parse(proc.stdout)};
+async function runWorker(root,count) {
+  const receiptDir = await fs.mkdtemp(join(tmpdir(),'ip20-d-f05-receipt-'));
+  const receiptPath = join(receiptDir,'receipt.json');
+  try {
+    const proc = spawnSync(process.execPath,
+      ['--max-old-space-size=384',__filename,'--worker',root.canonical,String(count),receiptPath],
+      {timeout:300_000,encoding:'utf8',maxBuffer:receiptLimit});
+    assert.ifError(proc.error);
+    assert.equal(proc.stderr,'');
+    assert.equal(proc.stdout,'');
+    const {size} = await fs.stat(receiptPath);
+    assert.ok(size > 0 && size <= receiptLimit,'Worker receipt is empty or exceeds 2 MiB');
+    const bytes = await fs.readFile(receiptPath);
+    assert.equal(bytes.length,size);
+    return {exit:proc.status,receipt:JSON.parse(bytes.toString('utf8')),receiptBytes:size};
+  } finally {
+    await fs.rm(receiptPath,{force:true});
+    await fs.rmdir(receiptDir);
+  }
 }
 
 if (process.argv[2] === '--worker') {
-  worker({canonical:process.argv[3]},Number(process.argv[4])).catch(error=>{console.error(error);process.exitCode=1;});
+  worker({canonical:process.argv[3]},Number(process.argv[4]),process.argv[5]).catch(error=>{console.error(error);process.exitCode=1;});
 } else {
   test('F05 near-action-limit Bootstrap finishes on the one compiled ledger after real interruption',{timeout:360_000},async t=>{
     const root = await fixture(t);
     const before = await endpoints(root);
-    const {exit,receipt} = runWorker(root,close);
+    const {exit,receipt,receiptBytes} = await runWorker(root,close);
     assert.equal(exit,72,JSON.stringify(receipt));
     const admission = receipt.trace.at(-1);
     const predicted = admission.completeRecovery[actionId];
@@ -132,7 +154,7 @@ if (process.argv[2] === '--worker') {
       assert.equal(after['.harness/sync-staging'],undefined);
       assert.equal(after['.harness/sync-state.lock.yaml'],undefined);
       assert.equal((await sync.inspectSyncState(root)).state.recovery_required,false);
-      t.diagnostic(JSON.stringify({admission,inspected,executed,report,artifactCount:receipt.artifacts.length,
+      t.diagnostic(JSON.stringify({admission,inspected,executed,report,receiptBytes,artifactCount:receipt.artifacts.length,
         previousDoubleCount:predicted+inspected.usage[actionId].used,unrelated:after['unrelated.txt']}));
     } finally { ledger.unsubscribe(listener); }
   });
@@ -140,7 +162,7 @@ if (process.argv[2] === '--worker') {
   test('F05 insufficient real action headroom refuses before staging with exact endpoints',{timeout:120_000},async t=>{
     const root = await fixture(t);
     const before = await endpoints(root);
-    const {exit,receipt} = runWorker(root,close+15);
+    const {exit,receipt,receiptBytes} = await runWorker(root,close+15);
     assert.equal(exit,4,JSON.stringify(receipt));
     assert.equal(receipt.code,'SYNC_LIMIT');
     assert.equal(receipt.resource.id,actionId);
@@ -150,7 +172,7 @@ if (process.argv[2] === '--worker') {
     const after = await endpoints(root);
     if (after['.harness'] === 'directory') delete after['.harness'];
     assert.deepEqual(after,before);
-    t.diagnostic(JSON.stringify(receipt));
+    t.diagnostic(JSON.stringify({...receipt,receiptBytes}));
   });
 
   test('F05 pinned recovery prefix admits exactly 2,000 entries and refuses one over',()=>{

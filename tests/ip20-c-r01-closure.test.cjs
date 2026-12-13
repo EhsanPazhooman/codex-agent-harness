@@ -164,7 +164,13 @@ test('laboratory raw invalid names count toward cardinality and surface as disco
  }
  const root = await fixture(t);
  const invalid = Buffer.concat([Buffer.from(root.canonical + '/pkg/invalid-'),Buffer.from([0xff]),Buffer.from('.ts')]);
- await fs.writeFile(invalid,'export {};');
+ try {
+  await fs.writeFile(invalid,'export {};');
+ } catch (error) {
+  if (error.code !== 'EILSEQ') throw error;
+  t.skip('filesystem rejects invalid UTF-8 filename bytes: EILSEQ');
+  return;
+ }
  const budget = budgetFor({'directory.entries':3});
  const result = await scanSourceInventory(root,scope,{},budget);
  assert.equal(result.complete,false);
