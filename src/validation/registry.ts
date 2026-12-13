@@ -9,7 +9,7 @@ import { OperationBudget } from '../resources/budget';
 import { isCandidatePolicy } from '../resources/policy';
 
 export const SCHEMA_IDS: Readonly<Record<RecordType, string>> = Object.freeze(Object.fromEntries(Object.keys(PREFIXES).map(t => [t, t.replace(/_/g, '-')])) as Record<RecordType, string>);
-export const ASSETS = Object.freeze(['harness-config', 'evidence', ...Object.values(SCHEMA_IDS), 'graph-edge', 'graph', 'source-inventory', 'source-snapshot', 'coverage', 'sync-state', 'sync-lock', 'recovery-plan', 'incremental-recovery-plan', 'recovery-plan-v2', 'incremental-recovery-plan-v2', 'manifest', 'upgrade-recovery-plan', 'migration-recovery-plan'] as const);
+export const ASSETS = Object.freeze(['harness-config', 'evidence', ...Object.values(SCHEMA_IDS), 'graph-edge', 'graph', 'source-inventory', 'source-snapshot', 'coverage', 'sync-state', 'sync-lock', 'recovery-plan', 'incremental-recovery-plan', 'recovery-plan-v2', 'incremental-recovery-plan-v2', 'recovery-plan-v2-expanded', 'incremental-recovery-plan-v2-expanded', 'manifest', 'upgrade-recovery-plan', 'migration-recovery-plan'] as const);
 const base = 'https://codexagentharness.local/schemas/';
 /** Registry accepts only shipped assets at the fixed package location. */
 export class SchemaRegistry {

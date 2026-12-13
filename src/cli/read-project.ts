@@ -16,7 +16,7 @@ import type { ReadCommand } from './read-arguments';
 import type { Diagnostic } from '../types';
 import { activeCandidateBudget, withCandidateResources } from '../resources/transaction-admission';
 import { OperationBudget } from '../resources/budget';
-import { candidateRecoveryPolicy } from '../resources/policy';
+import { candidateRecoveryPolicy, expandedCandidateRecoveryPolicy } from '../resources/policy';
 
 const queryWarnings = new Map<string, Diagnostic>([
   ...limitationOrder, 'query_limit', 'outside_scope', 'unsupported_source', 'source_unavailable',
@@ -31,7 +31,7 @@ export async function readProject(command: ReadCommand) {
   const root = command.root === undefined ? await discoverProjectRoot(process.cwd()) : await resolveProjectRoot(command.root);
   try {
     return await (command.candidate
-      ? withCandidateResources(new OperationBudget('transaction.io', candidateRecoveryPolicy()), () => readAt(root, command))
+      ? withCandidateResources(new OperationBudget('transaction.io', command.candidate === 'expanded' ? expandedCandidateRecoveryPolicy() : candidateRecoveryPolicy()), () => readAt(root, command))
       : readAt(root, command));
   }
   catch (error) {

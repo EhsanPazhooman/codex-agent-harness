@@ -135,8 +135,10 @@ export function validateCompatibilityRegistry(input: unknown, migrations: Migrat
 export const COMPATIBILITY_REGISTRY = validateCompatibilityRegistry({
   id: 'harness-core-compatibility',
   profiles: [{id: 'accepted-v1-contracts', contracts: DATA_DOMAINS.map(domain => ({domain, version: 1}))}],
-  releases: [{version: '0.1.0', manifestSchema: 1, profile: 'accepted-v1-contracts'}],
-  edges: [],
+  releases: ['0.1.0', '0.2.0'].map(version => ({version, manifestSchema: 1, profile: 'accepted-v1-contracts'})),
+  edges: [{id: 'core-0-1-0-to-0-2-0', from: '0.1.0', to: '0.2.0', sourceManifestSchema: 1, targetManifestSchema: 1,
+    sourceProfile: 'accepted-v1-contracts', targetProfile: 'accepted-v1-contracts', review: 'ip-20-e',
+    dataCompatibility: 'same_profile', migrations: []}],
 }, MIGRATION_REGISTRY);
 
 export type ReleaseRelation = 'identity' | 'forward' | 'downgrade' | 'equal_precedence_distinct' | 'unknown';

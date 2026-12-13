@@ -4,7 +4,7 @@ import type { ProjectContext } from '../contracts/snapshot';
 import { InfrastructureError } from '../infrastructure/errors';
 import { canonicalJson } from '../infrastructure/yaml';
 import type { OperationBudget } from '../resources/budget';
-import { candidateImageSetLimit } from '../resources/policy';
+import { isExpandedCandidatePolicy } from '../resources/policy';
 import { validateProjectContext } from '../source/snapshot';
 import { schemaRegistry } from '../validation/registry';
 import { UINT64_MAX, validateRecoveryPlan, type LocalIdentity, type RecoveryPlan } from './contracts';
@@ -57,7 +57,9 @@ export function serializeEnvelope(envelope: IncrementalEnvelope, budget?: Operat
 export function validateIncrementalRecoveryPlan(input: unknown, version: 1 | 2 = 1, budget?: OperationBudget): IncrementalEnvelope {
   const codec = version === 2 ? journalCodec(budget) : undefined;
   const value = codec ? canonicalJson(input, codec) : capture(input);
-  if (!schemaRegistry().validateSchemaOnly(codec ? 'incremental-recovery-plan-v2' : 'incremental-recovery-plan', value, codec)) return invalid();
+  const schema = !codec ? 'incremental-recovery-plan' : isExpandedCandidatePolicy(codec.budget.policy)
+    ? 'incremental-recovery-plan-v2-expanded' : 'incremental-recovery-plan-v2';
+  if (!schemaRegistry().validateSchemaOnly(schema, value, codec)) return invalid();
   const envelope = value as IncrementalEnvelope;
   envelope.plan = validateRecoveryPlan(envelope.plan, version, budget);
   envelope.prior_context = validateProjectContext(envelope.prior_context);
@@ -79,7 +81,8 @@ export function validateIncrementalRecoveryPlan(input: unknown, version: 1 | 2 =
         (REQUIRED_OUTPUTS.some(path => path === entry.path) && !entry.before)) return invalid();
     bytes += entry.before?.size_bytes ?? 0;
   }
-  if (bytes > (version === 2 ? candidateImageSetLimit : IMAGE_LIMIT)) return limit('Original image bytes including the derived index.');
+  if (codec && index && index.image.size_bytes > codec.budget.limit('storage.transaction_image.bytes')) return invalid();
+  if (bytes > (codec?.budget.limit('transaction.image_set_bytes') ?? IMAGE_LIMIT)) return limit('Original image bytes including the derived index.');
   if (historical && historical.image.size_bytes > 1024 * 1024) return limit('Historical sync marker bytes.');
   const uniqueSorted = (keys: string[]) => keys.every((key, position) => position === 0 || key > keys[position - 1]);
   if (!uniqueSorted(review.reviews.map(item => item.path)) || !uniqueSorted(review.recordRemovals.map(item => item.path)) ||

@@ -3,6 +3,8 @@ import { isWellFormedText } from '../contracts/identities';
 import type { ProjectContext } from '../contracts/snapshot';
 import { normalizeRelative } from '../infrastructure/paths';
 import { validateProjectContext } from '../source/snapshot';
+import { InfrastructureError } from '../infrastructure/errors';
+import { profileFlags, selectCandidate, type SelectedCandidate } from './resource-profile';
 
 type Mode = 'bootstrap' | 'incremental';
 type Status = 'pending' | 'synced';
@@ -10,10 +12,10 @@ type Approval = {fingerprint: string; reason: string};
 type Action = 'rollback' | 'finish' | 'cleanup';
 type Scope = {root?: string};
 export type TransactionCommand = Scope & (
-  {kind:'index'; context?:ProjectContext} |
+  {kind:'index'; context?:ProjectContext; candidate?:SelectedCandidate} |
   {kind:'recover'; mode:Mode; decision?: Approval & {action:Action; context?:ProjectContext}} |
-  {kind:'prepare'; mode:Mode; context:ProjectContext; configPath?:string; candidate?:true; reportFile?:string} |
-  {kind:'apply'; mode:Mode; status:Status; context:ProjectContext; configPath?:string; approval?:Approval; candidate?:true; reportFile?:string}
+  {kind:'prepare'; mode:Mode; context:ProjectContext; configPath?:string; candidate?:SelectedCandidate; reportFile?:string} |
+  {kind:'apply'; mode:Mode; status:Status; context:ProjectContext; configPath?:string; approval?:Approval; candidate?:SelectedCandidate; reportFile?:string}
 );
 
 export function parseTransactionArguments(argv: readonly string[]): TransactionCommand | 'approval-required' | null {
@@ -31,7 +33,7 @@ export function parseTransactionArguments(argv: readonly string[]): TransactionC
     const previous = tokens[json - 1];
     if (json !== tokens.lastIndexOf('--json') ||
         (json === 1 && (previous === 'bootstrap' || previous === 'sync')) ||
-        (previous?.startsWith('--') && !['--preview','--confirm-quiescent','--candidate'].includes(previous))) return null;
+        (previous?.startsWith('--') && !['--preview','--confirm-quiescent','--candidate','--expanded-candidate'].includes(previous))) return null;
     tokens.splice(json, 1);
   }
   const name = tokens.shift();
@@ -40,7 +42,7 @@ export function parseTransactionArguments(argv: readonly string[]): TransactionC
   while (tokens.length) {
     const flag = tokens.shift()!;
     if (!/^--[a-z-]+$/.test(flag) || flags.has(flag)) return null;
-    const value = ['--preview','--confirm-quiescent','--candidate'].includes(flag) ? '' : tokens.shift();
+    const value = ['--preview','--confirm-quiescent','--candidate','--expanded-candidate'].includes(flag) ? '' : tokens.shift();
     if (value === undefined || value.startsWith('-')) return null;
     flags.set(flag,value);
   }
@@ -57,10 +59,12 @@ export function parseTransactionArguments(argv: readonly string[]): TransactionC
     return validateProjectContext({project_id:id,branch:branch ?? null});
   }
   try {
+    if (!flags.has('--resource-profile') && flags.has('--candidate') && flags.has('--expanded-candidate')) return null;
     if (name === 'index') {
-      if (only()) return {kind:'index',root};
-      return root && flags.has('--candidate') && only('--candidate','--project-id','--branch')
-        ? {kind:'index',root,context:context()} : null;
+      const candidate = selectCandidate(flags);
+      if (!candidate && only('--resource-profile')) return {kind:'index',root};
+      return root && candidate && only(...profileFlags,'--project-id','--branch')
+        ? {kind:'index',root,context:context(),candidate} : null;
     }
     if (name === 'sync' && sub === 'recover') {
       const mode = flags.get('--mode');
@@ -73,9 +77,9 @@ export function parseTransactionArguments(argv: readonly string[]): TransactionC
           !only('--mode','--action','--confirm-quiescent','--fingerprint','--reason',...contextFlags)) return null;
       return {kind:'recover',mode,root,decision:{...approval,action,context:action === 'finish' ? context() : undefined}};
     }
-    const candidate = flags.has('--candidate') ? true as const : undefined;
+    const candidate = selectCandidate(flags);
     if (candidate && !root) return null;
-    const common = ['--project-id','--branch','--config-path','--candidate'];
+    const common = ['--project-id','--branch','--config-path',...profileFlags];
     const reportFile = flags.get('--report-file');
     if (reportFile !== undefined && !candidate) return null;
     const configPath = flags.get('--config-path');
@@ -94,5 +98,8 @@ export function parseTransactionArguments(argv: readonly string[]): TransactionC
     if (!preview && !approval) return !fingerprint && !flags.has('--reason') ? 'approval-required' : null;
     return {kind:'apply',mode,root,context:declared,configPath,status,approval,
       ...(candidate ? {candidate} : {}), ...(reportFile ? {reportFile} : {})};
-  } catch { return null; }
+  } catch (error) {
+    if (error instanceof InfrastructureError && ['INVALID_RESOURCE_PROFILE','RESOURCE_PROFILE_CONFLICT'].includes(error.code)) throw error;
+    return null;
+  }
 }

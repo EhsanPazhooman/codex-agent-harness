@@ -1,4 +1,4 @@
-"""Verify the IP-19 archive and exercise its npm bin after the CI build."""
+"""Verify the reviewed release archive and exercise its npm bin after the CI build."""
 
 import argparse
 import base64
@@ -15,20 +15,21 @@ import tempfile
 
 
 PACKAGE = 'codexagentharness'
-VERSION = '0.1.0'
+VERSION = '0.2.0'
 ENTRY = 'dist/cli.js'
 SKILLS = tuple(f'.agents/skills/project-{name}/SKILL.md' for name in (
     'bootstrap', 'develop', 'requirements', 'review', 'sync'))
 TEMPLATES = {'templates/AGENTS.md', *(f'templates/{path}' for path in SKILLS)}
-ALLOWLIST = {'dist/**/*.js', 'schemas/*.schema.yaml', 'docs/semantic-contract.md', *TEMPLATES}
-FIXED_FILES = {'package.json', 'README.md', 'docs/semantic-contract.md', *TEMPLATES}
+DOCUMENTS = {'docs/semantic-contract.md', 'docs/resource-profiles.md'}
+ALLOWLIST = {'dist/**/*.js', 'schemas/*.schema.yaml', *DOCUMENTS, *TEMPLATES}
+FIXED_FILES = {'package.json', 'README.md', *DOCUMENTS, *TEMPLATES}
 NATIVE_REFUSAL = 'NATIVE_BINDING_UNVERIFIED'
 
-# IP-19-review.zip archive-members.json and its verified tarball. The inventory
+# IP-20-E-release-candidate-review.zip and its verified tarball. The inventory
 # digest covers sorted "sha256  path\n" rows. Normalize only CRLF in UTF-8 members.
-REVIEWED_ARCHIVE = '93707ef7cc808ec98228681d9d665f88601a1bf2920517adab5fcaff494e07aa'
-REVIEWED_RAW = 'c876511cfc1782490ee3505641936bd03f7297a2b633404b0d1268471302fefd'
-REVIEWED_LF = '2964fd386970db97cd1a53b827dee4209bf436d1a5d1d0b74286dba0790a042f'
+REVIEWED_ARCHIVE = 'c4a2c132111db1d5b1862475f84ddd263f193a15579b7e5349811a638f3777bb'
+REVIEWED_RAW = '2f909439500783e886b2efd772522fbaac956fd96ffbf5956dab4975ed622095'
+REVIEWED_LF = 'fdbf4595d1f1bfc15e337379f0dd0c2781234716b832b96129ae78df5479d79f'
 
 
 def log(**fields):
@@ -96,7 +97,7 @@ def inspect_archive(tarball, packed):
 
     log(tarball=tarball.name, sha256=sha256(data), npm_shasum=packed['shasum'],
         npm_integrity=integrity, bytes=len(data), members=inventory)
-    assert len(files) == packed['entryCount'] == len(packed['files']) == 172
+    assert len(files) == packed['entryCount'] == len(packed['files']) == 186
     assert FIXED_FILES <= files.keys() and ENTRY in files
     assert packed['unpackedSize'] == sum(len(content) for content in files.values())
     assert {row['path']: (row['size'], row['mode']) for row in packed['files']} == {

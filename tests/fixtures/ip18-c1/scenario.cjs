@@ -12,7 +12,14 @@ async function createScenario(root, name) {
   if (!selected || !Object.hasOwn(parts, name)) throw new Error('Unknown fixture');
   await fs.mkdir(root);
   for (const part of selected) {
-    await fs.cp(path.join(__dirname, part), path.join(root, part), { recursive: true, errorOnExist: true });
+    const source = path.join(__dirname, part);
+    // Local .NET tools may materialize these directories beside the template.
+    // The scenario builds into separate scratch storage and only copies source inputs.
+    const generated = new Set(['bin', 'obj'].map(dir => path.join(source, dir)));
+    await fs.cp(source, path.join(root, part), {
+      recursive: true, errorOnExist: true,
+      filter: file => part !== 'backend' || !generated.has(file),
+    });
   }
   await fs.writeFile(path.join(root, 'AGENTS.md'), 'Use synthetic profile records only.\n');
   return {

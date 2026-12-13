@@ -9,6 +9,7 @@ import { validateDatabaseIntegrity } from '../database/integrity';
 import { validateGraphReferences } from '../graph/validation';
 import { InfrastructureError } from '../infrastructure/errors';
 import { hashBytes } from '../infrastructure/hashing';
+import { preflightLaboratoryYaml } from '../infrastructure/yaml-preflight';
 import { normalizeRelative, type ProjectRoot } from '../infrastructure/paths';
 import type { SourceComparison } from '../source/comparison';
 import { calculateSourceCoverage } from '../source/coverage';
@@ -20,19 +21,35 @@ import { capture, captureRootInput, guardPrototypes, invalid, limit } from './in
 import { acceptanceOrder, checkedEnvelope, effectiveEntries, unchanged, type IncrementalEnvelope } from './incremental-envelope';
 import { afterProved, clearIncrementalStage, incrementalImages, incrementalState, proveLinkCapability, publishEntry, verifyMarker } from './incremental-journal';
 import { discoverSlots, incrementalFramework, incrementalTargets, originalImages, verifyOriginals } from './incremental-layout';
-import { captureCandidate, captureDecision, compareText, evaluateProposal, impactCandidates, proposedBytes, reportBytes,
+import { captureCandidate, captureDecision, compareText, evaluateProposal, impactCandidates, proposedBytes, reportBytes, checkReportSize,
   validateRecordSet, type SyncApprovalDecision, type SyncCandidateInput, type SyncReviewMetadata } from './incremental-model';
 import { observeIncrementalSource, recheckIncrementalSource, type IncrementalSourceProof } from './incremental-source';
 import { checkLock, publishState } from './journal';
 import { localIdentity, sameIdentity, uncertain } from './observation';
-import { BOOTSTRAP_DIRECTORIES, HARNESS, INVENTORY, PLAN, SNAPSHOT, STATE, STAGING, parentOf } from './paths';
+import { BOOTSTRAP_DIRECTORIES, HARNESS, INVENTORY, PLAN, SNAPSHOT, STATE, STAGING, managedArtifact, parentOf } from './paths';
 import { INDEX, NEW, NEXT, OLD, PROBE, PROBE_LINK, RECOVERY_LOCK, WITNESS, TransactionBudget, TransactionFiles,
   oldSlot, slot } from './transaction-fs';
 import { abandonIncrementalLease, acquireIncrementalLease, readIncrementalLease, releaseSyncLock, type SyncLock } from './index';
 import { activeCandidateBudget, assertCandidateBinding } from '../resources/transaction-admission';
 import type { OperationBudget } from '../resources/budget';
-import { ResourceLimitError } from '../resources/policy';
+import { candidateRecoveryPolicy, isExpandedCandidatePolicy, ResourceLimitError, usesBoundedArtifact, usesExpandedReportEnvelope } from '../resources/policy';
 import { admitV2Transaction, candidatePhase, checkV2RecoveryLayout, measureWork, recordCandidatePhase, type WorkSample } from './transaction-admission';
+
+export function checkTerminalReader(images: ReadonlyMap<string, Buffer>, budget: OperationBudget, model: WorkSample): void {
+  const standard = candidateRecoveryPolicy();
+  // Once cleanup removes the journal, the guarded file sizes are the only
+  // discriminator. Otherwise the surviving model must fit the Standard parser.
+  if ([...images.values()].some(body => body.length > standard.limits['storage.transaction_image.bytes'])) return;
+  const reader = budget.withPolicy('artifact.parse', standard);
+  // Journal-free inspection and its leased re-observation each validate the
+  // surviving model. The expanded graph allowance cannot fund either pass.
+  budget.checkCeiling('graph.merged_edges', standard.limits['graph.merged_edges'],
+    2 * (model.get('graph.merged_edges') ?? 0), 'exact', 'SYNC_LIMIT', 'Standard terminal recovery graph work.');
+  for (const [path, body] of images) {
+    const artifact = managedArtifact(path);
+    if (usesBoundedArtifact(standard, artifact)) preflightLaboratoryYaml(body.toString('utf8'), artifact, reader);
+  }
+}
 
 declare const preparationBrand: unique symbol;
 declare const candidateBrand: unique symbol;
@@ -188,8 +205,14 @@ export async function prepareSync(input: ProjectRoot, inputContext: ProjectConte
         comparison, observe.inventory),
       originals: [...old.originals].map(([path, item]) => ({path, ...item.image})),
     };
-    reportBytes(report);
-    const owner = Object.freeze({report: () => structuredClone(report)}) as SyncPreparation;
+    const expandedReports = capacity && usesExpandedReportEnvelope(capacity.policy);
+    if (!expandedReports) checkReportSize(report);
+    const owner = Object.freeze({report: () => {
+      // Apply and Preview use the owned observation directly. Only Prepare
+      // delivers this report and needs to size it before producing a copy.
+      if (expandedReports) checkReportSize(report, capacity);
+      return structuredClone(report);
+    }}) as SyncPreparation;
     preparations.set(owner, {capacity, oldModelWork, leasedSince, lock, fs, preparation, observe, old, source, busy: false, stopped: false});
     return owner;
   } catch (error) {
@@ -310,6 +333,7 @@ export async function applySync(candidate: ApprovedSyncCandidate): Promise<SyncA
   session.busy = true;
   approvals.delete(candidate);
   const {fs, old, observe, lock, source} = session;
+  const exactPublishedReadback = session.capacity && usesExpandedReportEnvelope(session.capacity.policy);
   let staged = false;
   try {
     const lease = await checkLock(fs, readIncrementalLease(lock));
@@ -327,9 +351,14 @@ export async function applySync(candidate: ApprovedSyncCandidate): Promise<SyncA
     await fresh();
     if (session.capacity) {
       checkV2RecoveryLayout(fs, envelope.plan);
+      if (isExpandedCandidatePolicy(session.capacity.policy)) {
+        checkTerminalReader(old.raw, session.capacity, session.oldModelWork ?? uncertain());
+        checkTerminalReader(proposal.bytes, session.capacity, model ?? uncertain());
+      }
       await candidatePhase('sync.apply.admission', () => admitV2Transaction(fs.root, session.capacity!, envelope.plan, bytes.length,
         (envelope.index?.image.size_bytes ?? 0) + (envelope.historical?.image.size_bytes ?? 0),
-        {source:measureSource?.(), model, oldModel:session.oldModelWork, review:proposal.reviewWork}));
+        {source:measureSource?.(), model, oldModel:session.oldModelWork, review:proposal.reviewWork,
+          ...(exactPublishedReadback ? {validatesExactPublishedBytes:true as const} : {})}));
     }
     staged = true;
     session.capacity?.markMutation('recovery_required');
@@ -377,7 +406,9 @@ export async function applySync(candidate: ApprovedSyncCandidate): Promise<SyncA
     const published = await incrementalImages(fs, envelope, 'applying', true);
     if (entries.some((entry, index) => !afterProved(entry, published.states[index]))) return uncertain();
     published.after.delete(INDEX);
-    await candidatePhase('sync.apply.published_validation', () => verifyManagedArtifacts(published.after));
+    if (exactPublishedReadback) {
+      if (published.after.size !== proposal.bytes.size) return uncertain();
+    } else await candidatePhase('sync.apply.published_validation', () => verifyManagedArtifacts(published.after));
     for (const entry of entries) {
       if (entry.after && !published.after.get(entry.path)?.equals(proposal.bytes.get(entry.path)!)) return uncertain();
     }

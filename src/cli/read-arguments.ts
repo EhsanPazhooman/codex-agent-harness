@@ -2,8 +2,10 @@ import { parseIdentity, isWellFormedText } from '../contracts/identities';
 import { normalizeRelative } from '../infrastructure/paths';
 import { QueryBudget } from '../context/budget';
 import { validateTargetQuery, type TargetQuery } from '../context/query';
+import { InfrastructureError } from '../infrastructure/errors';
+import { profileFlags, selectCandidate, type SelectedCandidate } from './resource-profile';
 
-type Scope = { root?: string; projectId?: string; branch?: string; candidate?: true };
+type Scope = { root?: string; projectId?: string; branch?: string; candidate?: SelectedCandidate };
 export type ReadCommand = ({ name: 'validate' | 'graph validate' | 'coverage' } & Scope)
   | ({ name: 'context' | 'impact'; query: TargetQuery; configPath?: string } & Scope);
 
@@ -26,7 +28,7 @@ export function parseReadCommand(args: readonly string[]): ReadCommand | null {
   if (json >= 0) {
     const previous = tokens[json - 1];
     if (json !== tokens.lastIndexOf('--json') || (json === 1 && previous === 'graph') ||
-        (previous?.startsWith('--') && previous !== '--candidate')) return null;
+        (previous?.startsWith('--') && !['--candidate','--expanded-candidate'].includes(previous))) return null;
     tokens.splice(json, 1);
   }
   let name = tokens.shift();
@@ -56,11 +58,15 @@ export function parseReadCommand(args: readonly string[]): ReadCommand | null {
     } else if (name === 'validate' || name === 'graph validate' || name === 'coverage') command = {name};
     else return null;
     const seen = new Set<string>();
+    const profiles = new Map<string,string>();
     while (tokens.length) {
       const flag = tokens.shift()!;
       if (seen.has(flag)) return null;
       seen.add(flag);
-      if (flag === '--candidate') { command.candidate = true; continue; }
+      if (profileFlags.some(option => option === flag)) {
+        profiles.set(flag, flag === '--resource-profile' ? value() : '');
+        continue;
+      }
       const argument = value();
       if (flag === '--root') command.root = argument;
       else if (name === 'validate' || name === 'graph validate') return null;
@@ -73,6 +79,12 @@ export function parseReadCommand(args: readonly string[]): ReadCommand | null {
         command.configPath = path;
       } else return null;
     }
+    if (!profiles.has('--resource-profile') && profiles.size > 1) return null;
+    const candidate = selectCandidate(profiles);
+    if (candidate) command.candidate = candidate;
     return command.candidate && !command.root ? null : command;
-  } catch { return null; }
+  } catch (error) {
+    if (error instanceof InfrastructureError && ['INVALID_RESOURCE_PROFILE','RESOURCE_PROFILE_CONFLICT'].includes(error.code)) throw error;
+    return null;
+  }
 }

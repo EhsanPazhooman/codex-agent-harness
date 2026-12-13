@@ -6,6 +6,8 @@ const messages: Readonly<Record<string, string>> = {
   APPROVAL_REQUIRED: 'Provide explicit approval or use --preview.',
   CLI_OUTPUT_LIMIT: 'The result exceeds the CLI output limit.',
   INVALID_ARGUMENTS: 'Unsupported or invalid arguments. See --help for usage.',
+  INVALID_RESOURCE_PROFILE: 'Supported resource profiles are legacy, standard, and large.',
+  RESOURCE_PROFILE_CONFLICT: 'Use one resource profile selector, including engineering aliases.',
   INTERNAL_ERROR: 'Unable to execute the CLI.',
   UNSUPPORTED_NODE_VERSION: 'Doctor requires Node.js 24.x.',
   SCHEMA_ASSET_ERROR: 'Unable to load or compile shipped schema assets.',

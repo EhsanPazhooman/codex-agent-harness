@@ -13,7 +13,7 @@ import { BOOTSTRAP_DIRECTORIES, HARNESS, REQUIRED_OUTPUTS, SNAPSHOT, STATE, reco
 import { TransactionBudget, TransactionFiles, decodeYaml } from '../sync/transaction-fs';
 import { validateSourceSnapshot, validateSourceSnapshotForPersistence } from '../source/snapshot';
 import { activeCandidateBudget } from '../resources/transaction-admission';
-import { candidateImageSetLimit, candidateKnowledgeRecords } from '../resources/policy';
+import { candidateKnowledgeRecords } from '../resources/policy';
 
 export function reject(code: string): never { throw new InfrastructureError(code, 'Project observation failed.'); }
 
@@ -89,9 +89,13 @@ export async function observeProject(root: ProjectRoot) {
       if (path === SNAPSHOT) continue;
       const stat = await files.discover(path);
       if (!stat) reject('INCOMPLETE_MODEL');
-      if (stat.size > BigInt(files.imageLimit)) reject('FILE_TOO_LARGE');
+      if (capacity) capacity.check('storage.transaction_image.bytes', Number(stat.size > BigInt(Number.MAX_SAFE_INTEGER)
+        ? BigInt(Number.MAX_SAFE_INTEGER) : stat.size), stat.size > BigInt(Number.MAX_SAFE_INTEGER) ? 'lower_bound' : 'exact',
+        'FILE_TOO_LARGE', 'Managed image exceeds the selected resource profile.');
+      else if (stat.size > BigInt(files.imageLimit)) reject('FILE_TOO_LARGE');
       total += Number(stat.size);
-      if (total > (capacity ? candidateImageSetLimit : IMAGE_LIMIT)) reject('SYNC_LIMIT');
+      if (capacity) capacity.check('transaction.image_set_bytes', total, 'lower_bound', 'SYNC_LIMIT', 'Managed image set bytes.');
+      else if (total > IMAGE_LIMIT) reject('SYNC_LIMIT');
       if (path.startsWith('project-knowledge/') && path !== 'project-knowledge/graph/relationships.yaml') {
         knowledge += Number(stat.size);
         if (knowledge > KNOWLEDGE_MAX_BYTES) reject('KNOWLEDGE_LIMIT');

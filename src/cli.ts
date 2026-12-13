@@ -26,9 +26,11 @@ const help = `Usage: codexagentharness [--help | --version] [--json]
 
 TARGET is an exact ID, --path PATH, --keyword TEXT, or --symbol NAME [--in-file PATH].
 Sync apply always requires --status pending|synced. Recovery finish requires --project-id ID and permits --branch BRANCH.
-An authorized isolated candidate run requires --candidate and an explicit --root.
-Candidate Prepare and Preview accept --report-file ABSOLUTE-PATH for a new file outside the project.
-Candidate reads (validate, graph validate, coverage, context and impact) accept --candidate with --root.
+Choose --resource-profile legacy|standard|large for Bootstrap, Sync Prepare/Apply, index, validate, graph validate, coverage, context and impact.
+Legacy is the default. Standard and Large require an explicit --root. Index also requires --project-id for those profiles.
+Standard and Large Prepare and Preview support --report-file ABSOLUTE-PATH for a new file outside the project.
+--candidate aliases standard. --expanded-candidate aliases large. Use one selector.
+Sync recovery selects its compiled contract from verified recovery evidence.
 Example (POSIX): codexagentharness bootstrap apply --preview --project-id example --json < proposal.json
 Init preview (POSIX): codexagentharness init --root "/work/my project" --config-stdin --preview --json < harness-config.json
 Init preview (CMD): codexagentharness init --root "C:\\work\\my project" --config-stdin --preview --json < harness-config.json
@@ -41,7 +43,7 @@ Commands:
   requirement fingerprint  Read one Requirement JSON record from noninteractive stdin
   update          Assess installed Core resources or inspect Core upgrade recovery
   migrate         Assess declared data profiles without reading the data
-  Release 0.1.0 has no registered forward production release or migration.
+  Release 0.2.0 supports an approved Core resources update from 0.1.0.
 
 Options:
   -h, --help      Show help
@@ -142,9 +144,11 @@ async function main(args: string[]): Promise<void> {
     process.exitCode = output.ok ? 0 : 1;
     return;
   }
-  const { json, command } = parseArguments(args);
+  const json = args.includes('--json');
+  let command: ReturnType<typeof parseArguments>['command'] = null;
   let result: CliResult<Data>;
   try {
+    ({ command } = parseArguments(args));
     result = await dispatch(command);
   } catch (error) {
     result = failedException(error);

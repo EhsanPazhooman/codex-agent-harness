@@ -1,3 +1,7 @@
+## IP-20-E private 0.2.0 release candidate
+
+IP-20-A through D and R01 engineering are accepted. Legacy remains the default. Public Standard and Large selectors use the pinned contracts described in [resource profiles](resource-profiles.md). The 0.1.0 to 0.2.0 forward upgrade uses the existing Core asset and Manifest v1 transaction. Final Portal Apply, three-platform CI and independent release acceptance remain pending.
+
 IP-09-B including R01/R02 passed independent corrective review; B-F01 through B-F06 are closed for their reviewed scopes. Independent unprivileged Linux verification passed 413/413 tests. Historical at B review: IP-09-C dependency review was pending and production C was not yet authorized. Earlier pending-B entries are historical. See `docs/reviews/IP-09-B-R02-REVIEW.md` (from docs, `reviews/IP-09-B-R02-REVIEW.md`).
 
 IP-09-B-R01 independent review closed B-F03 and B-F04 for their reviewed scopes. Original F01/F02 cases pass but remain pending follow-up closure; B-F05/B-F06 R02 corrections are pending independent verification. IP-09-B is not approved. See `docs/reviews/IP-09-B-R01-REVIEW.md`.

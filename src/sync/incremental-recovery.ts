@@ -25,7 +25,7 @@ import { INDEX, NEW, NEXT, OLD, RECOVERY_LOCK, WITNESS, TransactionBudget, Trans
 import { OperationBudget } from '../resources/budget';
 import { withCandidateResources, withoutCandidateResources } from '../resources/transaction-admission';
 import { decodeRecoveryJournal } from './recovery-codec';
-import { ResourceLimitError } from '../resources/policy';
+import { candidateRecoveryPolicy, expandedCandidateRecoveryPolicy, ResourceLimitError, type EffectivePolicy } from '../resources/policy';
 import { recordCandidateLedger } from './transaction-admission';
 
 type Action = 'rollback' | 'finish' | 'cleanup';
@@ -73,7 +73,7 @@ interface Observation {
   stateBytes: Buffer | null;
   nextBytes: Buffer | null;
   lockHash: string;
-  cleanupWithCandidateReader?: true;
+  cleanupWithCandidateReader?: EffectivePolicy;
 }
 const inspections = new WeakMap<SyncRecoveryInspection, {facts?: Observation; report: SyncRecoveryReport; spent: boolean}>();
 
@@ -150,9 +150,9 @@ async function observe(fs: TransactionFiles, owned?: {before: Observation; token
   let observed: Observation;
   if (rawPlan) {
     const parsed = decodeRecoveryJournal(rawPlan, fs.budget.account);
+    if (parsed.policy) fs.budget.enableV2(parsed.policy);
     const envelope = validateIncrementalRecoveryPlan(parsed.value, parsed.version, fs.budget.account);
     if (parsed.version === 2) {
-      fs.budget.enableV2();
       fs.enableV2();
     }
     await incrementalStageDirectories(fs);
@@ -173,21 +173,28 @@ async function observe(fs: TransactionFiles, owned?: {before: Observation; token
     const paths = await incrementalTargets(fs);
     // The durable terminal marker can outlive the journal during cleanup.
     // A validated stored model allows cleanup only, with no plan-driven publication authority.
-    const cleanupWithCandidateReader = owned?.before.cleanupWithCandidateReader ? true : await (async () => {
-      try { await withoutCandidateResources(() => originalImages(fs, paths)); return false; }
-      catch (error) {
-        if (!state || !(error instanceof ResourceLimitError ||
-            error instanceof InfrastructureError && ['SYNC_LIMIT','NOT_PERSISTABLE','GRAPH_LIMIT'].includes(error.code))) throw error;
-        return true;
-      }
-    })();
-    if (cleanupWithCandidateReader) {
-      fs.budget.enableV2();
+    const readCandidateTerminal = async (policy: EffectivePolicy) => {
+      fs.budget.enableV2(policy);
       fs.enableV2();
       await withCandidateResources(fs.budget.account, () => originalImages(fs, paths));
+      return policy;
+    };
+    const capacityRefusal = (error: unknown) => error instanceof ResourceLimitError ||
+      error instanceof InfrastructureError && ['SYNC_LIMIT','NOT_PERSISTABLE','GRAPH_LIMIT'].includes(error.code);
+    let cleanupWithCandidateReader = owned?.before.cleanupWithCandidateReader;
+    if (cleanupWithCandidateReader) await readCandidateTerminal(cleanupWithCandidateReader);
+    else {
+      try { await withoutCandidateResources(() => originalImages(fs, paths)); }
+      catch (error) {
+        if (!state || !capacityRefusal(error)) throw error;
+        const standard = candidateRecoveryPolicy();
+        const oversized = [...paths, INDEX].some(path =>
+          (fs.fact(path)?.size ?? 0n) > BigInt(standard.limits['storage.transaction_image.bytes']));
+        cleanupWithCandidateReader = await readCandidateTerminal(oversized ? expandedCandidateRecoveryPolicy() : standard);
+      }
     }
     observed = {...common, envelope: null, hash: state?.transaction_id === lock.transaction_id ? state.plan_hash : null,
-      phase: 'cleanup_only', states: [], actions: ['cleanup'], ...(cleanupWithCandidateReader ? {cleanupWithCandidateReader: true} : {})};
+      phase: 'cleanup_only', states: [], actions: ['cleanup'], ...(cleanupWithCandidateReader ? {cleanupWithCandidateReader} : {})};
   }
   checkTemporary(fs, observed, next);
   await fs.verify();

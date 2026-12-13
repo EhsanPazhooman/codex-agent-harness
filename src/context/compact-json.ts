@@ -1,3 +1,6 @@
+import type { OperationBudget } from '../resources/budget';
+import { usesExpandedReportEnvelope } from '../resources/policy';
+
 /** Exact sizing for trusted, bounded JSON without allocating an encoded string. */
 export function compactJsonBytes(value: unknown, reserve: (cost: number) => boolean): number | null {
  if (!reserve(32)) return null;
@@ -38,4 +41,18 @@ export function compactJsonBytes(value: unknown, reserve: (cost: number) => bool
   bytes += keyBytes + 1 + member + (bytes === 2 ? 0 : 1);
  }
  return bytes;
+}
+
+/** Charge each sizing pass once to the operation, with a separate per-report bound. */
+export function expandedReportSize(value: unknown, budget: OperationBudget, code: string): number {
+ if (!usesExpandedReportEnvelope(budget.policy)) throw new Error('Invalid expanded report sizing request.');
+ let work = 0;
+ const size = compactJsonBytes(value, cost => {
+  work += cost;
+  budget.checkCeiling('work.codec_bytes', 512 * 1024 * 1024, work, 'lower_bound', code, 'Complete report processing work.');
+  budget.charge('work.codec_bytes', cost, code, 'Complete report processing work.');
+  return true;
+ });
+ if (size === null) throw new Error('Invalid expanded report sizing request.');
+ return size;
 }

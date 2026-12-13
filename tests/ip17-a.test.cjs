@@ -21,7 +21,7 @@ const native = CATALOG.filter(row => row.group === 'native');
 const skill = framework[0].path;
 const semantic = '.harness/semantic-contract.md';
 const statePath = '.harness/sync-state.yaml';
-const fixtureVersion = '0.1.1-fixture';
+const fixtureVersion = '0.2.1-fixture';
 const digest = value => hashBytes(Buffer.from(value));
 const has = (plan, code, name) => plan.blockers.some(item => item.code === code && (!name || item.path === name));
 const row = (plan, name) => plan.resources.find(item => item.path === name);
@@ -111,9 +111,9 @@ const refs = () => migration.DATA_DOMAINS.map(domain => ({domain, version: 1}));
 function compatibilityInput() {
   return {
     id: 'fixture-compatibility', profiles: [{id: sourceProfile, contracts: refs()}],
-    releases: [{version: '0.1.0', manifestSchema: 1, profile: sourceProfile},
+    releases: [{version: '0.2.0', manifestSchema: 1, profile: sourceProfile},
       {version: fixtureVersion, manifestSchema: 1, profile: sourceProfile}],
-    edges: [{id: 'fixture-core-transition', from: '0.1.0', to: fixtureVersion, sourceManifestSchema: 1,
+    edges: [{id: 'fixture-core-transition', from: '0.2.0', to: fixtureVersion, sourceManifestSchema: 1,
       targetManifestSchema: 1, sourceProfile, targetProfile: sourceProfile, review: 'fixture-review',
       dataCompatibility: 'same_profile', migrations: []}],
   };
@@ -156,7 +156,7 @@ test('IP-17-A release identity and precedence share Manifest v1 admission', () =
   }
   for (const value of [null, 1, {}, new String('1.0.0'), {identity: '1.0.0'}, '1.0.0\n', ' 1.0.0',
     '01.0.0', '1.00.0', '1.0.01', '1.0.0-01', '1.0.0-alpha..beta', '1.0.0+foo_bar', '1.0.0-',
-    '1.0.0+', '1.0.0-é', 'v1.0.0', '1.0', '9' + max]) {
+    '1.0.0+', '1.0.0-Ã©', 'v1.0.0', '1.0', '9' + max]) {
     assert.throws(() => upgrade.parseReleaseVersion(value), {code: 'INVALID_RELEASE_VERSION'});
     assert.throws(() => installer.validateManifest({schema_version: 1, framework_version: value, files: []}), {code: 'INVALID_MANIFEST'});
   }
@@ -165,19 +165,21 @@ test('IP-17-A release identity and precedence share Manifest v1 admission', () =
 
 test('IP-17-A production compatibility is exact and definitions reject ambiguous or inconsistent evidence', () => {
   const registry = upgrade.COMPATIBILITY_REGISTRY;
-  assert.deepEqual(registry.releases.map(r => [r.version, r.manifestSchema, r.profile.id]), [['0.1.0', 1, 'accepted-v1-contracts']]);
-  assert.equal(registry.edges.length, 0);
+  assert.deepEqual(registry.releases.map(r => [r.version, r.manifestSchema, r.profile.id]), [['0.1.0', 1, 'accepted-v1-contracts'], ['0.2.0', 1, 'accepted-v1-contracts']]);
+  assert.equal(registry.edges.length, 1);
   assert.equal(registry.migrations.steps.length, 0);
   const assess = (from, to, schema = 1, definition = registry) =>
     upgrade.assessCompatibility(definition, from, to, schema).code;
-  assert.equal(assess('0.1.0', '0.1.0'), 'RECOGNIZED_IDENTITY');
+  assert.equal(assess('0.1.0', '0.2.0'), 'SUPPORTED_RESOURCE_TRANSITION');
+  assert.equal(assess('0.2.0', '0.1.0'), 'RELEASE_DOWNGRADE');
+  assert.equal(assess('0.2.0', '0.2.0'), 'RECOGNIZED_IDENTITY');
   assert.equal(assess(fixtureVersion, fixtureVersion), 'SOURCE_RELEASE_UNKNOWN');
-  assert.equal(assess('0.1.0', fixtureVersion), 'TARGET_RELEASE_UNKNOWN');
-  assert.equal(assess(fixtureVersion, '0.1.0'), 'RELEASE_DOWNGRADE');
-  assert.equal(assess('0.1.0+fixture', '0.1.0'), 'DISTINCT_BUILD_IDENTITY');
-  assert.equal(assess('0.1.0', null), 'PACKAGE_VERSION_UNAVAILABLE');
-  assert.equal(assess('0.1.0', '0.1.0', 2), 'UNSUPPORTED_SCHEMA_VERSION');
-  assert.equal(assess('0.1.0', '0.1.0', 1, {...registry}), 'INVALID_COMPATIBILITY_REGISTRY');
+  assert.equal(assess('0.2.0', fixtureVersion), 'TARGET_RELEASE_UNKNOWN');
+  assert.equal(assess(fixtureVersion, '0.2.0'), 'RELEASE_DOWNGRADE');
+  assert.equal(assess('0.2.0+fixture', '0.2.0'), 'DISTINCT_BUILD_IDENTITY');
+  assert.equal(assess('0.2.0', null), 'PACKAGE_VERSION_UNAVAILABLE');
+  assert.equal(assess('0.2.0', '0.2.0', 2), 'UNSUPPORTED_SCHEMA_VERSION');
+  assert.equal(assess('0.2.0', '0.2.0', 1, {...registry}), 'INVALID_COMPATIBILITY_REGISTRY');
   const input = compatibilityInput();
   const valid = compatibility(input);
   input.profiles[0].contracts.reverse();
@@ -186,15 +188,15 @@ test('IP-17-A production compatibility is exact and definitions reject ambiguous
   input.edges[0].review = 'edited';
   assert.equal(valid.edges[0].review, 'fixture-review');
   assert.throws(() => { valid.releases[0].profile.contracts[0].version = 2; }, TypeError);
-  assert.equal(assess('0.1.0', fixtureVersion, 1, valid), 'SUPPORTED_RESOURCE_TRANSITION');
+  assert.equal(assess('0.2.0', fixtureVersion, 1, valid), 'SUPPORTED_RESOURCE_TRANSITION');
   input.edges = [];
-  assert.equal(assess('0.1.0', fixtureVersion, 1, compatibility(input)), 'UPGRADE_EDGE_UNAVAILABLE');
+  assert.equal(assess('0.2.0', fixtureVersion, 1, compatibility(input)), 'UPGRADE_EDGE_UNAVAILABLE');
   for (const [edit, code] of [
     [d => d.releases.push(d.releases[0]), 'DUPLICATE_RELEASE'],
     [d => d.edges.push({...d.edges[0], id: 'duplicate'}), 'AMBIGUOUS_UPGRADE_EDGE'],
     [d => { d.edges[0].from = fixtureVersion; }, 'UPGRADE_EDGE_NOT_FORWARD'],
     [d => { [d.edges[0].from, d.edges[0].to] = [d.edges[0].to, d.edges[0].from]; }, 'UPGRADE_EDGE_NOT_FORWARD'],
-    [d => { d.releases[1].version = d.edges[0].to = '0.1.0+fixture'; }, 'UPGRADE_EDGE_NOT_FORWARD'],
+    [d => { d.releases[1].version = d.edges[0].to = '0.2.0+fixture'; }, 'UPGRADE_EDGE_NOT_FORWARD'],
     [d => { d.edges[0].to = '3.0.0'; }, 'UNKNOWN_UPGRADE_RELEASE'],
     [d => { d.releases[1].profile = 'missing'; }, 'UNKNOWN_RELEASE_PROFILE'],
     [d => { d.edges[0].targetManifestSchema = 2; }, 'UPGRADE_EDGE_CONTRACT_MISMATCH'],
@@ -310,8 +312,8 @@ test('IP-17-A production no-op preserves exact fixture bytes and ignores unrelat
   assert.deepEqual(unexpected, []);
   assert.deepEqual(await snapshot(f), before);
   assert.equal(plan.status, 'unchanged');
-  assert.equal(plan.sourceVersion, '0.1.0');
-  assert.equal(plan.targetVersion, '0.1.0');
+  assert.equal(plan.sourceVersion, '0.2.0');
+  assert.equal(plan.targetVersion, '0.2.0');
   assert.equal(plan.manifest.currentHash, hashBytes(raw));
   assert.equal(plan.manifest.action, 'keep');
   assert.deepEqual(observed.originalManifest, raw);
@@ -350,14 +352,14 @@ test('IP-17-A manifest, config, ownership and package metadata refusals preserve
   await check('INVALID_MANIFEST', MANIFEST_PATH);
   await f.put(MANIFEST_PATH, Buffer.from([255]));
   await check('INVALID_MANIFEST', MANIFEST_PATH);
-  await f.put(MANIFEST_PATH, 'schema_version: 2\nframework_version: 0.1.0\nfiles: []\n');
+  await f.put(MANIFEST_PATH, 'schema_version: 2\nframework_version: 0.2.0\nfiles: []\n');
   const unsupported = await preserved(f);
   refused(unsupported, 'UNSUPPORTED_SCHEMA_VERSION', MANIFEST_PATH);
   assert.equal(unsupported.manifest.schemaVersion, 2);
   await recordEvidence('production-refusal', unsupported);
   await f.put(MANIFEST_PATH, manifest);
-  for (const [value, code] of [['0.0.9', 'SOURCE_RELEASE_UNKNOWN'], ['0.1.9', 'RELEASE_DOWNGRADE'],
-    ['0.1.0+alternate', 'DISTINCT_BUILD_IDENTITY']]) {
+  for (const [value, code] of [['0.0.9', 'SOURCE_RELEASE_UNKNOWN'], ['0.2.9', 'RELEASE_DOWNGRADE'],
+    ['0.2.0+alternate', 'DISTINCT_BUILD_IDENTITY']]) {
     await changeManifest(f, m => { m.framework_version = value; });
     await check(code);
   }
@@ -434,7 +436,7 @@ test('IP-17-A synthetic reviewed transition proposes exact replacements and pres
   result.facts.listings.clear();
   assert.deepEqual((await run()).candidates.get(skill), replacement);
   assert.equal((await upgrade.planUpgrade(f.root, pkg.root, registry)).status, 'unchanged');
-  assert.equal((await upgrade.planUpgrade(f.root)).targetVersion, '0.1.0');
+  assert.equal((await upgrade.planUpgrade(f.root)).targetVersion, '0.2.0');
   const same = await packageFixture(t);
   const manifestOnly = await preserved(f, () => observeUpgradeFixture(f.root, same.root, registry));
   assert.equal(manifestOnly.plan.status, 'review_required');
@@ -455,12 +457,12 @@ test('IP-17-A missing or stale package evidence, missing edge and required migra
     return result.plan;
   };
   const input = compatibilityInput();
-  input.releases.push({version: '0.1.1-fixture.2', manifestSchema: 1, profile: sourceProfile});
-  input.edges[0].to = '0.1.1-fixture.2';
+  input.releases.push({version: '0.2.1-fixture.2', manifestSchema: 1, profile: sourceProfile});
+  input.edges[0].to = '0.2.1-fixture.2';
   // A registered two-hop route cannot stand in for the direct edge.
-  input.edges.push({...input.edges[0], id: 'fixture-other-edge', from: '0.1.1-fixture.2', to: '0.1.1'});
-  input.releases.push({version: '0.1.1', manifestSchema: 1, profile: sourceProfile});
-  await pkg.put('package.json', '{"version":"0.1.1"}');
+  input.edges.push({...input.edges[0], id: 'fixture-other-edge', from: '0.2.1-fixture.2', to: '0.2.1'});
+  input.releases.push({version: '0.2.1', manifestSchema: 1, profile: sourceProfile});
+  await pkg.put('package.json', '{"version":"0.2.1"}');
   await check('UPGRADE_EDGE_UNAVAILABLE', compatibility(input));
   await pkg.put('package.json', JSON.stringify({version: fixtureVersion}));
   const required = compatibilityInput();

@@ -92,7 +92,7 @@ test('IP-13-A help and version aliases work with no project or shipped schemas',
   // A package copy containing only the CLI modules and their lightweight dependencies.
   const isolated = path.join(f.dir, 'package');
   for (const name of ['cli.js', 'cli', 'contracts/identities.js', 'contracts/models.js',
-    'infrastructure/paths.js', 'infrastructure/errors.js']) {
+    'infrastructure/paths.js', 'infrastructure/errors.js', 'resources/policy.js']) {
     const target = path.join(isolated, 'dist', name);
     await fs.mkdir(path.dirname(target), { recursive: true });
     await fs.cp(path.join(repo, 'dist', name), target, { recursive: true });

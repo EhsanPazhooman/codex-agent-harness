@@ -4,7 +4,7 @@ import type { ProjectContext } from '../contracts/snapshot';
 import type { ProjectRoot } from '../infrastructure/paths';
 import { InfrastructureError } from '../infrastructure/errors';
 import { OperationBudget } from './budget';
-import { candidateRecoveryPolicy, type ResourceOperation } from './policy';
+import { candidateRecoveryPolicy, expandedCandidateRecoveryPolicy, isCandidatePolicy, type ResourceOperation } from './policy';
 
 type Mode = 'bootstrap' | 'incremental' | 'index';
 interface Binding {
@@ -25,17 +25,19 @@ const denied = (): never => {
 
 /** Entry point for the trusted host or explicit CLI operator. No project data selects this scope. */
 export async function withCandidateTransaction<T>(root: ProjectRoot, project: ProjectContext, mode: Mode,
-    operation: () => Promise<T>): Promise<T> {
+    operation: () => Promise<T>, contract: 'standard' | 'expanded-experiment' = 'standard'): Promise<T> {
+  if (contract !== 'standard' && contract !== 'expanded-experiment') return denied();
   const canonical = root.canonical;
   const stat = await lstat(canonical, {bigint: true});
   if (!stat.isDirectory() || stat.isSymbolicLink() || await realpath(canonical) !== canonical) return denied();
   const binding = {canonical, dev: stat.dev, ino: stat.ino, project: {...project}, mode};
-  return scopes.run({budget: new OperationBudget('transaction.io', candidateRecoveryPolicy()), binding}, operation);
+  const policy = contract === 'expanded-experiment' ? expandedCandidateRecoveryPolicy() : candidateRecoveryPolicy();
+  return scopes.run({budget: new OperationBudget('transaction.io', policy), binding}, operation);
 }
 
 /** Resource access for v2 recovery or an explicit candidate read. Grants no transaction admission. */
 export function withCandidateResources<T>(budget: OperationBudget, operation: () => T): T {
-  if (budget.policy !== candidateRecoveryPolicy()) return denied();
+  if (!isCandidatePolicy(budget.policy)) return denied();
   return scopes.run({budget}, operation);
 }
 

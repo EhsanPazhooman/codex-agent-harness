@@ -570,7 +570,8 @@ test('C real display-name analyzer snapshot retains old findings and validates t
   [analyzer,['analyzeProjectStructure','buildAnalyzedGraph']],
   [require('../dist/source/coverage'),['calculateSourceCoverage']],[merge,['ownedUnifiedGraph']],[nodes,['ownedInventory']],
  ];
- let calls=0, prepared=0, yamlCalls=0, databaseCalls=0;
+ let calls=0, prepared=0, databaseCalls=0;
+ const serializedEvidence=[];
  const undo=[];
  function wrap(module,key,body) {
   const original=module[key];assert.equal(typeof original,'function');
@@ -584,14 +585,22 @@ test('C real display-name analyzer snapshot retains old findings and validates t
   }
   const controls=calls;
   wrap(nodes,'prepareOwnedObservations',(fn,args)=>{prepared++;return fn(...args);});
-  wrap(require('../dist/infrastructure/yaml'),'serializeYaml',(fn,args)=>{yamlCalls++;return fn(...args);});
+  wrap(require('../dist/infrastructure/yaml'),'serializeYaml',(fn,args)=>{
+   serializedEvidence.push(structuredClone(args[0]));
+   return fn(...args);
+  });
   wrap(database,'summarizeDatabaseIntegrity',(fn,args)=>{databaseCalls++;return fn(...args);});
   assert.deepEqual(run(old,file('base'),opts),first);
   assert.equal(prepared,1);
-  assert.equal(yamlCalls,first.verification.attempts);
+  // Empty claims still receive verification outcomes, but only nonempty
+  // evidence is serialized for admission. Check the exact admitted refs.
+  const nonempty=first.verification.entries.filter(({evaluation})=>evaluation.evidence?.length);
+  assert.ok(nonempty.length>0 && nonempty.length<first.verification.attempts);
+  assert.equal(serializedEvidence.length,nonempty.length);
+  assert.deepEqual(serializedEvidence,[records.find(({record})=>record.id==='REQ-EXAMPLE').record.evidence]);
   assert.equal(databaseCalls,1);
   assert.equal(calls,controls);
-  console.log('C warmed isolation controls',controls,'observation lookup preparations',prepared,'YAML evaluations',yamlCalls);
+  console.log('C warmed isolation controls',controls,'observation lookup preparations',prepared,'nonempty YAML evaluations',serializedEvidence.length);
  } finally {undo.reverse().forEach(fn=>fn());}
 });
 

@@ -26,7 +26,7 @@ const recovery = {code: 'RECOVERY_REQUIRED'};
 const marker = '.harness/upgrade-staging';
 const lock = '.harness/sync-state.lock.yaml';
 const reviewFor = fingerprint => ({fingerprint, reason: 'Reviewed fixture transition.'});
-const demoRelease = '0.1.1-fixture';
+const demoRelease = '0.2.1-fixture';
 const framework = CATALOG.filter(row => row.group === 'core' && row.owner === 'framework');
 
 async function fixture(t) {
@@ -50,8 +50,8 @@ function definition(edges = true, review = 'fixture-review') {
   const profile = 'fixture-profile';
   return {
     id: 'fixture-compatibility', profiles: [{id: profile, contracts: DATA_DOMAINS.map(domain => ({domain, version: 1}))}],
-    releases: ['0.1.0', demoRelease].map(version => ({version, manifestSchema: 1, profile})),
-    edges: edges ? [{id: 'fixture-edge', from: '0.1.0', to: demoRelease, sourceManifestSchema: 1,
+    releases: ['0.2.0', demoRelease].map(version => ({version, manifestSchema: 1, profile})),
+    edges: edges ? [{id: 'fixture-edge', from: '0.2.0', to: demoRelease, sourceManifestSchema: 1,
       targetManifestSchema: 1, sourceProfile: profile, targetProfile: profile, review,
       dataCompatibility: 'same_profile', migrations: []}] : [],
   };
@@ -229,7 +229,7 @@ test('IP-17-B production no-op and refusals do not acquire a lease or touch targ
   const unchanged = await upgrade.applyUpgrade(f.target.canonical);
   assert.equal(unchanged.outcome, 'unchanged');
   assert.equal(unchanged.manifestHash, hashBytes(f.original));
-  assert.equal(unchanged.targetVersion, '0.1.0');
+  assert.equal(unchanged.targetVersion, '0.2.0');
   assert.deepEqual(unchanged.replaced, []);
   await assert.rejects(upgrade.applyUpgrade(f.target.canonical, f.review), {code: 'UPGRADE_REVIEW_NOT_APPLICABLE'});
   await assert.rejects(upgrade.applyUpgrade(f.target.canonical, {get fingerprint() { assert.fail(); }, reason: 'x'}),
@@ -253,9 +253,9 @@ test('IP-17-B production no-op and refusals do not acquire a lease or touch targ
   assert.deepEqual(await preservation(f.target, [...framework.map(row => row.path), MANIFEST_PATH]), before);
   assert.equal(upgrade.applyUpgradeFixture, undefined);
   assert.equal((await upgrade.inspectUpgradeRecovery(f.target.canonical)).status, 'none');
-  await fs.writeFile(f.target.at(MANIFEST_PATH), 'schema_version: 2\nframework_version: 0.1.0\nfiles: []\n');
+  await fs.writeFile(f.target.at(MANIFEST_PATH), 'schema_version: 2\nframework_version: 0.2.0\nfiles: []\n');
   await assert.rejects(upgrade.applyUpgrade(f.target.canonical), {code: 'UNSUPPORTED_SCHEMA_VERSION'});
-  for (const [framework_version, code] of [['0.0.1', 'SOURCE_RELEASE_UNKNOWN'], ['0.1.1', 'RELEASE_DOWNGRADE']]) {
+  for (const [framework_version, code] of [['0.0.1', 'SOURCE_RELEASE_UNKNOWN'], ['0.2.1', 'RELEASE_DOWNGRADE']]) {
     await fs.writeFile(f.target.at(MANIFEST_PATH), installer.serializeManifest({...installer.parseManifest(f.original), framework_version}));
     await assert.rejects(upgrade.applyUpgrade(f.target.canonical), {code});
   }

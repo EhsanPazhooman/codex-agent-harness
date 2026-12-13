@@ -144,9 +144,9 @@ async function observe(fs: TransactionFiles, lease?: {bytes: Buffer; before: Evi
   safe.plan_hash = state?.plan_hash;
   const planBytes = fs.fact(PLAN) ? await fs.read(PLAN) : null;
   const parsed = planBytes ? decodeRecoveryJournal(planBytes, fs.budget.account, true) : null;
+  if (parsed?.policy) fs.budget.enableV2(parsed.policy);
   const plan = parsed ? bootstrapPlan(parsed.value, parsed.version, fs.budget.account) : null;
   if (plan?.schema_version === 2) {
-    fs.budget.enableV2();
     fs.enableV2();
   }
   await bootstrapSlots(fs);

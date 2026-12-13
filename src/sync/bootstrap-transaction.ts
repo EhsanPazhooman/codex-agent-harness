@@ -22,7 +22,7 @@ import { localIdentity, sameIdentity, uncertain } from './observation';
 import { BOOTSTRAP_DIRECTORIES, HARNESS, INVENTORY, LOCK, PLAN, SNAPSHOT, STATE, STAGING, managedArtifact } from './paths';
 import { INDEX, NEW, NEXT, OLD, RECOVERY_LOCK, TransactionBudget, TransactionFiles, decodeYaml, slot } from './transaction-fs';
 import { readBootstrapLease, type SyncLock } from './index';
-import { candidateImageLimit, candidateImageSetLimit, candidateKnowledgeRecords, ResourceLimitError } from '../resources/policy';
+import { candidateKnowledgeRecords, ResourceLimitError } from '../resources/policy';
 import { admitV2Transaction, checkV2RecoveryLayout, measureWork } from './transaction-admission';
 import { decodeRecoveryJournal } from './recovery-codec';
 
@@ -55,8 +55,8 @@ export function bootstrapProposal(handoff: Handoff, budget: TransactionBudget) {
   if (capacity?.policy.identity !== approved.resourcePolicy?.identity) return invalid();
   if (capacity) assertCandidateBinding(handoff.root, approved.projectContext, handoff.exactIdentity, 'bootstrap');
   const version = capacity ? 2 : 1;
-  const sizeLimit = capacity ? candidateImageLimit : MAX_FILE_BYTES;
-  const imageSetLimit = capacity ? candidateImageSetLimit : 24 * MAX_FILE_BYTES;
+  const sizeLimit = capacity?.limit('storage.transaction_image.bytes') ?? MAX_FILE_BYTES;
+  const imageSetLimit = capacity?.limit('transaction.image_set_bytes') ?? 24 * MAX_FILE_BYTES;
   const artifacts = new Map<string, Buffer>();
   const entries: RecoveryPlan['entries'] = [];
   let total = 0;

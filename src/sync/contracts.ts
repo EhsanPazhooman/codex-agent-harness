@@ -2,7 +2,7 @@ import type { ProjectContext } from '../contracts/snapshot';
 import { InfrastructureError } from '../infrastructure/errors';
 import { MAX_FILE_BYTES } from '../infrastructure/filesystem';
 import { canonicalJson, serializeYaml, type ArtifactCodec } from '../infrastructure/yaml';
-import { candidateImageSetLimit, candidateRecoveryPolicy } from '../resources/policy';
+import { isExpandedCandidatePolicy } from '../resources/policy';
 import { type OperationBudget } from '../resources/budget';
 import { encodeRecoveryJournal, journalCodec } from './recovery-codec';
 import { validateProjectContext } from '../source/snapshot';
@@ -48,7 +48,7 @@ export interface RecoveryPlan {
 
 export const UINT64_MAX = (1n << 64n) - 1n;
 const IMAGE_TOTAL_MAX = 24 * 1024 * 1024;
-type Asset = 'sync-lock' | 'sync-state' | 'recovery-plan' | 'recovery-plan-v2';
+type Asset = 'sync-lock' | 'sync-state' | 'recovery-plan' | 'recovery-plan-v2' | 'recovery-plan-v2-expanded';
 
 function document<T>(name: Asset, input: unknown, preSchema?: (value: Record<string, unknown>) => void, codec?: ArtifactCodec): T {
   const value = codec ? canonicalJson(input, codec) : capture(input);
@@ -110,7 +110,7 @@ function checkImageBounds(fields: Record<string, unknown>, version: 1 | 2, budge
       if (version === 2) journalCodec(budget).budget.check('storage.transaction_image.bytes', size, 'exact', 'SYNC_LIMIT', 'Plan file image bytes.');
       else if (size > MAX_FILE_BYTES) return limit('Plan file image bytes.');
       total += size;
-      if (total > (version === 2 ? candidateImageSetLimit : IMAGE_TOTAL_MAX)) {
+      if (total > (version === 2 ? journalCodec(budget).budget.limit('transaction.image_set_bytes') : IMAGE_TOTAL_MAX)) {
         return limit(side === 'before' ? 'Total old image bytes.' : 'Total new image bytes.');
       }
     }
@@ -120,9 +120,11 @@ function checkImageBounds(fields: Record<string, unknown>, version: 1 | 2, budge
 export function validateRecoveryPlan(input: unknown, version: 1 | 2 = 1, budget?: OperationBudget): RecoveryPlan {
   const expanded = version === 2;
   const codec = expanded ? journalCodec(budget) : undefined;
-  const value = document<RecoveryPlan>(expanded ? 'recovery-plan-v2' : 'recovery-plan', input,
+  const schema = !codec ? 'recovery-plan' : isExpandedCandidatePolicy(codec.budget.policy)
+    ? 'recovery-plan-v2-expanded' : 'recovery-plan-v2';
+  const value = document<RecoveryPlan>(schema, input,
     fields => checkImageBounds(fields, version, codec?.budget), codec);
-  if (expanded && value.policy_identity !== candidateRecoveryPolicy().identity) return invalid();
+  if (expanded && value.policy_identity !== codec!.budget.policy.identity) return invalid();
   identity(value.root_identity);
   value.project_context = validateProjectContext(value.project_context);
   if (!value.approval_reason.trim()) return invalid();

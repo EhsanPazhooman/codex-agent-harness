@@ -157,8 +157,10 @@ test('IP-16-B review binds exact shared preservation, root identity and config',
 
 test('IP-16-B blocks additions, upgrade, bad manifest and identical unowned framework resources', async t => {
   const f = await fixture(t);
-  const data = (version = '0.1.0', files = []) => installer.serializeManifest({schema_version: 1, framework_version: version, files});
-  for (const [bytes, reason] of [[data(), 'INSTALL_ADDITIONS_DEFERRED'], [data('9.9.9'), 'UPGRADE_REQUIRED'],
+  const currentVersion = require('../package.json').version;
+  const data = (version = currentVersion, files = []) => installer.serializeManifest({schema_version: 1, framework_version: version, files});
+  for (const [bytes, reason] of [[data(), 'INSTALL_ADDITIONS_DEFERRED'], [data('0.1.0'), 'UPGRADE_REQUIRED'],
+    [data('9.9.9'), 'UPGRADE_REQUIRED'],
     ['private invalid manifest', 'INVALID_MANIFEST']]) {
     await f.put(MANIFEST_PATH, bytes);
     const before = await listing(f.root, true);
@@ -171,7 +173,7 @@ test('IP-16-B blocks additions, upgrade, bad manifest and identical unowned fram
   const plan = await installer.previewCoreInstallation(f.root, config);
   await rejected(installer.installCore(f.root, config, review(plan)), 'OWNERSHIP_CONFLICT');
   await absent(f.at(lockPath));
-  await f.put(MANIFEST_PATH, data('0.1.0', [{path: skill, owner: 'framework',
+  await f.put(MANIFEST_PATH, data(currentVersion, [{path: skill, owner: 'framework',
     installed_hash: hashBytes(await fs.readFile(f.at(skill)))}]));
   await f.put(skill, 'modified owned resource');
   await rejected(installer.installCore(f.root, config), 'OWNED_FILE_CHANGED', 'INSTALL_ADDITIONS_DEFERRED');

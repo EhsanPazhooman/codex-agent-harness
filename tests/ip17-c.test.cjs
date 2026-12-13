@@ -259,13 +259,13 @@ test('IP-17-C production CLI and installation Doctor use real release compatibil
   assert.equal(recoveryInspection.data.status, 'none');
   assert.deepEqual(await files(f, [manifestPath, 'harness.yaml', 'AGENTS.md']), before);
   assert.deepEqual(codes(cli(f, '--json', 'update', '--root', '=root', '--reason', '\n')), ['INVALID_ARGUMENTS']);
-  assert.equal(cli(f, '--json', '--version').data.text, '0.1.0');
-  assert.match(cli(f, '--help').stdout, /no registered forward production release or migration/);
+  assert.equal(cli(f, '--json', '--version').data.text, '0.2.0');
+  assert.match(cli(f, '--help').stdout, /supports an approved Core resources update/);
   t.diagnostic('CLI controls ' + JSON.stringify({update, updated, migrate, migrated, doctor, refusedMigration,
     refusedUpdate, recoveryInspection, missing}));
 
   const raw = await fs.readFile(f.at(manifestPath));
-  for (const [version, code] of [['0.0.9', 'SOURCE_RELEASE_UNKNOWN'], ['0.1.1', 'RELEASE_DOWNGRADE']]) {
+  for (const [version, code] of [['0.0.9', 'SOURCE_RELEASE_UNKNOWN'], ['0.2.1', 'RELEASE_DOWNGRADE']]) {
     await fs.writeFile(f.at(manifestPath), serializeManifest({...parseManifest(raw), framework_version: version}));
     assert.ok(codes(cli(f, 'update', '--root', '=root', '--json')).includes(code));
     assert.ok(codes(cli(f, 'doctor', '--installation', '--root', '=root', '--json')).includes('UPGRADE_REQUIRED'));
@@ -510,7 +510,7 @@ test('IP-17-C committed fixture recovery distinguishes terminal proof from tampe
 test('IP-17-C fixture recovery rejects a genuine strict Core journal without consuming it', {timeout: 60000}, async t => {
   const f = await setup(t);
   const pack = await fixture(t);
-  const version = '0.1.1-validation-fixture';
+  const version = '0.2.1-validation-fixture';
   await fs.writeFile(pack.at('package.json'), JSON.stringify({version}));
   for (const asset of CATALOG.filter(row => row.source)) {
     await fs.mkdir(path.dirname(pack.at(asset.source)), {recursive: true});
@@ -522,8 +522,8 @@ test('IP-17-C fixture recovery rejects a genuine strict Core journal without con
   const registry = validateCompatibilityRegistry({
     id: 'validation-fixture-core',
     profiles: [{id: profile, contracts: DATA_DOMAINS.map(domain => ({domain, version: 1}))}],
-    releases: ['0.1.0', version].map(release => ({version: release, manifestSchema: 1, profile})),
-    edges: [{id: 'fixture-edge', from: '0.1.0', to: version, sourceManifestSchema: 1, targetManifestSchema: 1,
+    releases: ['0.2.0', version].map(release => ({version: release, manifestSchema: 1, profile})),
+    edges: [{id: 'fixture-edge', from: '0.2.0', to: version, sourceManifestSchema: 1, targetManifestSchema: 1,
       sourceProfile: profile, targetProfile: profile, review: 'fixture-core-review', dataCompatibility: 'same_profile', migrations: []}],
   }, MIGRATION_REGISTRY);
   const source = testSource(f.root.canonical, pack.root.canonical, registry);

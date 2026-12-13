@@ -1,7 +1,6 @@
 import type { BigIntStats } from 'node:fs';
 import { InfrastructureError } from '../infrastructure/errors';
 import { verifyManagedArtifacts } from './bootstrap-transaction';
-import { candidateImageSetLimit } from '../resources/policy';
 import { validateSyncState } from './contracts';
 import { limit } from './intake';
 import { IMAGE_LIMIT, compareText } from './incremental-model';
@@ -78,7 +77,7 @@ export async function originalImages(fs: TransactionFiles, paths: readonly strin
     const stat = fs.fact(path);
     if (path === INDEX && !stat) continue;
     if (!stat) return uncertain();
-    if (stat.size > BigInt((fs.budget.account.policy.scaled ? candidateImageSetLimit : IMAGE_LIMIT) - total)) return limit('Original managed image bytes.');
+    if (stat.size > BigInt((fs.budget.account.policy.scaled ? fs.budget.account.limit('transaction.image_set_bytes') : IMAGE_LIMIT) - total)) return limit('Original managed image bytes.');
     const bytes = await fs.read(path);
     total += bytes.length;
     originals.set(path, boundImage(fs, path, bytes)!);

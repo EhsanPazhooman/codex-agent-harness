@@ -189,6 +189,7 @@ async function applicationTests(f, phase, extended = false) {
         LOCALAPPDATA: dotnetHome, ProgramData: dotnetHome, ALLUSERSPROFILE: dotnetHome,
       } : { TMPDIR: f.parent, HOME: dotnetHome }) };
     const build = ['backend/Profile.csproj', '--artifacts-path', artifacts];
+    await execute(dotnet, ['--version'], env);
     await execute(dotnet, ['restore', ...build, '--configfile', 'backend/NuGet.Config'], env);
     await execute(dotnet, ['build', ...build, '--no-restore', '--disable-build-servers', '-p:UseSharedCompilation=false'], env);
     const assembly = path.join(artifacts, 'bin', 'Profile', 'debug', 'Profile.dll');
@@ -335,6 +336,8 @@ async function bootstrap(f) {
   const before = await inventory(f.root);
   const prep = (await f.run('bootstrap-prepare', ['bootstrap', 'prepare', ...f.project, ...f.analysis])).preparation;
   assert.deepEqual(await inventory(f.root), before);
+  const observedHashes = new Map(prep.inventory.files.map(file => [file.path, file.hash]));
+  for (const ref of [runtime, ...runtime.inputs]) assert.equal(observedHashes.get(ref.path), ref.hash, ref.path);
   assert.equal(prep.baselineAccepted, false);
   assert.equal(prep.baselineState, 'not_checked');
   if (f.backend) assert.equal(prep.analysis.files.find(file => file.path === 'backend/Profile.cs').status, 'unsupported');
@@ -389,6 +392,11 @@ async function bootstrap(f) {
   const proposal = { records, semanticGraph: { schema_version: 1, edges }, reviews: reviews(prep, scope),
     requirementApprovals: [{ draft: legacyDraft, decisions: [approval] }] };
   const accepted = await transaction(f, 'bootstrap', 'bootstrap', proposal);
+  await f.evidence('bootstrap-feature-evaluation', {
+    feature, scope: prep.inventory.scope, exclusions: prep.inventory.exclusions,
+    inventory: prep.inventory.files,
+    evaluations: accepted.evidence.filter(item => item.recordId === feature.id),
+  });
   assert.equal(accepted.counts.records, records.length);
   assert.equal(accepted.pending.adequacy, 'unknown');
   assert.ok(accepted.currentCoverage.baseline_state === 'absent');

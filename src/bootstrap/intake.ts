@@ -26,7 +26,7 @@ function guardArrayPrototype(): void {
  }
 }
 
-export function capture(input: unknown, maximumBytes = 24 * 1024 * 1024, maximumVisits = 250000): unknown {
+export function capture(input: unknown, maximumBytes = 24 * 1024 * 1024, maximumVisits = 250000, maximumReviews = 10_000): unknown {
  guardArrayPrototype();
  let bytes = 0, visits = 0;
  const ancestors = new Set<object>();
@@ -67,7 +67,7 @@ export function capture(input: unknown, maximumBytes = 24 * 1024 * 1024, maximum
      'exact', 'KNOWLEDGE_LIMIT', 'Candidate Knowledge model records.');
    }
    const nextLimit = depth === 0 && (key === 'records' || key === 'requirementApprovals') ? candidateKnowledgeRecords :
-    depth === 0 && key === 'reviews' ? 10000 : depth === 2 && key === 'decisions' ? 10 : maximumVisits;
+    depth === 0 && key === 'reviews' ? maximumReviews : depth === 2 && key === 'decisions' ? 10 : maximumVisits;
    const child = visit(descriptor.value, depth + 1, nextLimit);
    if (array) {
     const element = {__proto__: null, value: child, enumerable: true, writable: true, configurable: true};

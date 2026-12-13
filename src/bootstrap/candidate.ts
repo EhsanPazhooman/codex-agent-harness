@@ -19,7 +19,7 @@ import { createKnowledgeIndex, indexedRecordEvidence, type LocatedRecord } from 
 import { validateRequirementChange, type ChangeDecision, type Requirement } from '../knowledge/lifecycle';
 import { validateGraphForPersistence, validateKnowledgeForPersistence } from '../validation/validator';
 import { graphResourceDiagnostic, validateGraphReferences } from '../graph/validation';
-import { ResourceLimitError } from '../resources/policy';
+import { isExpandedCandidatePolicy, ResourceLimitError } from '../resources/policy';
 import { prepareOwnedObservations, ownedKnowledge } from '../graph/nodes';
 import { ownedEvidencePlan, type OwnedClaimPlan } from '../evidence/verification';
 import { QueryBudget } from '../context/budget';
@@ -124,12 +124,14 @@ function list(value: unknown, maximum: number): unknown[] {
  return value;
 }
 function intake(input: unknown, observed: BootstrapPreparationReport) {
- const dto = exact(capture(input), ['records', 'semanticGraph', 'reviews', 'requirementApprovals']);
+ const budget = activeCandidateBudget();
+ const maximumReviews = budget && isExpandedCandidatePolicy(budget.policy) ? 15_000 : 10_000;
+ const dto = exact(capture(input, undefined, undefined, maximumReviews), ['records', 'semanticGraph', 'reviews', 'requirementApprovals']);
  const records = createKnowledgeIndex(list(dto.records, 1000) as LocatedRecord[]).all();
  if (records.filter(entry => entry.record.type === 'project').length !== 1) return invalid();
  const files = new Map(observed.inventory.files.map(file => [file.path, file]));
  const seen = new Set<string>();
- const reviews = list(dto.reviews, 10000).map(value => {
+ const reviews = list(dto.reviews, maximumReviews).map(value => {
   const review = exact(value, ['path', 'hash', 'review_levels', 'reason']);
   if (typeof review.path !== 'string' || typeof review.hash !== 'string' || seen.has(review.path)) return invalid();
   const file = files.get(review.path);

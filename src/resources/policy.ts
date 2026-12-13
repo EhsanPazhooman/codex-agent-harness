@@ -326,10 +326,38 @@ candidateLimits['work.transaction_visits'] = v2TransactionActions;
 candidateLimits['work.transaction_read_bytes'] = v2TransactionBytes;
 candidateLimits['work.transaction_hash_bytes'] = v2TransactionBytes;
 const candidate = mint('Large', false, candidateLimits, true);
+// Experimental bounds. The accepted 50k image needs 10,026,114 bytes and
+// at least 550,001 parser nodes. Keep the existing aggregate and journal gates.
+export const expandedCandidateImageLimit = 16 * MiB;
+const expandedLimits = {...candidateLimits};
+for (const artifact of expandable) {
+  expandedLimits[artifactResource(artifact, 'bytes')] = expandedCandidateImageLimit;
+  expandedLimits[artifactResource(artifact, 'parser_nodes')] = 650_000;
+}
+expandedLimits['storage.transaction_image.bytes'] = expandedCandidateImageLimit;
+// Prepare reads the inventory twice. Publication and recovery repeat guarded
+// source barriers; admission still checks the measured work before staging.
+expandedLimits['discovery.rows'] = 600_000;
+const initialExpandedCandidate = mint('Large', false, {...expandedLimits}, true);
+// The measured dense 50k model contains about 40,100 merged edges.
+// Incremental Apply builds or reads the model five times, with room for
+// one additional equivalent pass. This remains a cumulative work ceiling.
+expandedLimits['graph.merged_edges'] = 240_600;
+const expandedCandidate = mint('Large', false, expandedLimits, true);
+const reportCandidate = mint('Large', false, {...expandedLimits, 'review.report_bytes': 40 * MiB}, true);
+const recoveryContracts = Object.freeze([candidate, initialExpandedCandidate, expandedCandidate, reportCandidate]);
 export function candidateRecoveryPolicy(): EffectivePolicy { return candidate; }
-export function isCandidatePolicy(policy: EffectivePolicy): boolean { return policy === candidate; }
+export function expandedCandidateRecoveryPolicy(): EffectivePolicy { return reportCandidate; }
+export function isExpandedCandidatePolicy(policy: EffectivePolicy): boolean {
+  return policy !== candidate && isCandidatePolicy(policy);
+}
+export function usesExpandedReportEnvelope(policy: EffectivePolicy): boolean { return policy === reportCandidate; }
+export function recoveryContract(identity: unknown): EffectivePolicy | undefined {
+  return recoveryContracts.find(policy => policy.identity === identity);
+}
+export function isCandidatePolicy(policy: EffectivePolicy): boolean { return recoveryContracts.includes(policy); }
 export function usesBoundedArtifact(policy: EffectivePolicy, artifact: YamlArtifact): boolean {
-  return policy.laboratory || (policy === candidate && (expandable.has(artifact) || artifact === 'recovery_metadata'));
+  return policy.laboratory || (isCandidatePolicy(policy) && (expandable.has(artifact) || artifact === 'recovery_metadata'));
 }
 
 /** Separate laboratory capability for the externally supervised pinned composer. */

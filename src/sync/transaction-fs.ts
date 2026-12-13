@@ -8,7 +8,7 @@ import { validPortableComponent, type ProjectRoot } from '../infrastructure/path
 import { parseYaml } from '../infrastructure/yaml';
 import { parseCanonicalBatches } from '../infrastructure/yaml-batches';
 import { OperationBudget } from '../resources/budget';
-import { candidateImageLimit, candidateJournalEntries, candidateRecoveryPolicy, isCandidatePolicy, type YamlArtifact } from '../resources/policy';
+import { candidateJournalEntries, isCandidatePolicy, type EffectivePolicy, type YamlArtifact } from '../resources/policy';
 import { activeCandidateBudget } from '../resources/transaction-admission';
 import { guardPrototypes, limit } from './intake';
 import { localIdentity, missing, sameIdentity, sameStamp, uncertain } from './observation';
@@ -71,7 +71,10 @@ export class TransactionBudget {
     this.#account = account;
   }
   get account(): OperationBudget { return this.#account; }
-  enableV2(): void { this.#account = this.#account.withPolicy('transaction.io', candidateRecoveryPolicy()); }
+  enableV2(policy: EffectivePolicy): void {
+    if (!isCandidatePolicy(policy)) return uncertain();
+    this.#account = this.#account.withPolicy('transaction.io', policy);
+  }
   action(): void {
     this.account.charge('work.transaction_actions', 1, 'SYNC_LIMIT', 'Sync limit exceeded. Transaction filesystem actions.');
   }
@@ -101,11 +104,11 @@ export class TransactionFiles {
   constructor(readonly root: ProjectRoot, readonly budget: TransactionBudget, private readonly incremental = false) {}
 
   enableV2(): void {
-    if (this.budget.account.policy !== candidateRecoveryPolicy()) return uncertain();
+    if (!isCandidatePolicy(this.budget.account.policy)) return uncertain();
     this.#v2 = true;
   }
 
-  get imageLimit(): number { return this.#v2 ? candidateImageLimit : MAX_FILE_BYTES; }
+  get imageLimit(): number { return this.#v2 ? this.budget.account.limit('storage.transaction_image.bytes') : MAX_FILE_BYTES; }
   get chunkLimit(): number { return this.#v2 ? 64 * 1024 : MAX_FILE_BYTES; }
 
   #imageLimit(name: string): number {

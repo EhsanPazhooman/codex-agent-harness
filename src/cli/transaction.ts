@@ -14,7 +14,8 @@ import { readProposal } from './proposal-input';
 import type { TransactionCommand } from './transaction-arguments';
 import type { CliResult } from '../types';
 import { activeCandidateBudget, withCandidateTransaction } from '../resources/transaction-admission';
-import { completeReportBytes, writeCompleteReport } from './complete-report';
+import { usesExpandedReportEnvelope } from '../resources/policy';
+import { completeReportBytes, completeReportSize, deliverCompleteReport } from './complete-report';
 
 const limit = 17 * 1024 * 1024;
 type Output = {stdout:string; stderr:string; ok:boolean};
@@ -51,7 +52,8 @@ export async function runTransaction(command: TransactionCommand, json: boolean)
   if (command.kind === 'index' && command.context && command.root) {
     try {
       const root = await resolveProjectRoot(command.root);
-      return await withCandidateTransaction(root, command.context, 'index', () => executeTransaction(command, json));
+      return await withCandidateTransaction(root, command.context, 'index', () => executeTransaction(command, json),
+        command.candidate === 'expanded' ? 'expanded-experiment' : 'standard');
     } catch (error) {
       return transactionOutput(readFailure(error), json, '');
     }
@@ -59,7 +61,8 @@ export async function runTransaction(command: TransactionCommand, json: boolean)
   if ((command.kind === 'prepare' || command.kind === 'apply') && command.candidate && command.root) {
     try {
       const root = await resolveProjectRoot(command.root);
-      return await withCandidateTransaction(root, command.context, command.mode, () => executeTransaction(command, json));
+      return await withCandidateTransaction(root, command.context, command.mode, () => executeTransaction(command, json),
+        command.candidate === 'expanded' ? 'expanded-experiment' : 'standard');
     } catch (error) {
       return transactionOutput(readFailure(error), json, '');
     }
@@ -124,7 +127,7 @@ async function executeTransaction(command: TransactionCommand, json: boolean): P
     async function preparation<T>(work: Work, report: T) {
       const result = success({mode:work.mode,approvalRequired:true,baselineAccepted:false,synced:false,
         lockHeld:false,preparation:report},[{code:'PREPARATION_ONLY',message:'This observation grants no approval. No lease remains held for review.'}]);
-      if (work.reportFile) return reportDelivery(work.reportFile, completeReportBytes(result));
+      if (work.reportFile) return reportDelivery(work.reportFile, result);
       const summary = 'Prepared ' + work.mode + ' observation. Submit the complete proposal to apply --preview for review.';
       if (work.candidate) {
         const bytes = completeReportBytes(result, limit);
@@ -132,8 +135,8 @@ async function executeTransaction(command: TransactionCommand, json: boolean): P
       }
       return publish(result, summary);
     }
-    async function reportDelivery(path: string, bytes: Buffer) {
-      const reportFile = await writeCompleteReport(root, path, bytes);
+    async function reportDelivery(path: string, result: CliResult<unknown>) {
+      const reportFile = await deliverCompleteReport(root, path, result);
       return publish(success({reportFile}, [{code:'COMPLETE_REPORT_FILE', message:'Read and verify the complete report file.'}]),
         'Complete report written to ' + reportFile.path + '. SHA-256 ' + reportFile.sha256 + '.');
     }
@@ -148,9 +151,10 @@ async function executeTransaction(command: TransactionCommand, json: boolean): P
         approvalRequired:true,baselineAccepted:false,synced:false,lockHeld:false,
         proposalSha256:input.proposalSha256,coreFingerprint:candidate.fingerprint,approvalFingerprint,candidate},
       [{code:'PREVIEW_ONLY',message:'Review the candidate and replay the exact proposal bytes with explicit approval.'}]);
-      if (work.reportFile) return {approvalFingerprint, output:await reportDelivery(work.reportFile, completeReportBytes(result))};
+      if (work.reportFile) return {approvalFingerprint, output:await reportDelivery(work.reportFile, result)};
       if (work.approval && policy) {
-        completeReportBytes(result);
+        if (usesExpandedReportEnvelope(policy)) completeReportSize(result);
+        else completeReportBytes(result);
         return {approvalFingerprint, output:undefined};
       }
       const output = policy

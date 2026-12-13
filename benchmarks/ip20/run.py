@@ -10,6 +10,7 @@ from pathlib import Path
 import shutil
 import stat
 import subprocess
+import sys
 import tempfile
 import time
 
@@ -41,6 +42,16 @@ def memory(child):
         if process_memory(int(child._handle), ctypes.byref(counters), counters.cb):
             return counters.peak_rss
         return None
+    if sys.platform == "darwin":
+        try:
+            sample = subprocess.run(
+                ["/bin/ps", "-o", "rss=", "-p", str(child.pid)],
+                capture_output=True, text=True, timeout=1, check=True,
+            )
+            # BSD ps reports current resident size in KiB.
+            return int(sample.stdout.strip()) * 1024
+        except (OSError, ValueError, subprocess.SubprocessError):
+            return None
     try:
         status = Path(f"/proc/{child.pid}/status").read_text()
         return next(int(line.split()[1]) * 1024 for line in status.splitlines() if line.startswith("VmHWM:"))
@@ -88,6 +99,9 @@ def run(node, loader_path, scratch, name, args, timeout):
         "operation": name, "supervisor_elapsed_ms": elapsed, "timeout_sec": timeout,
         "exit_code": child.returncode, "supervisor_stop": reason,
         "supervisor_observed_peak_rss_bytes": observed_peak,
+        "supervisor_rss_source": ("windows_peak_working_set" if os.name == "nt" else
+                                  "darwin_sampled_process_rss" if sys.platform == "darwin" else
+                                  "linux_proc_vm_hwm"),
         "stdout_bytes": stdout.stat().st_size, "stderr_bytes": stderr.stat().st_size
     }
     for file in (stdout, stderr):

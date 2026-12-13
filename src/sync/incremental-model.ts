@@ -5,7 +5,8 @@ import { parseIdentity } from '../contracts/identities';
 import type { GraphDocument } from '../contracts/relations';
 import type { SourceInventory } from '../contracts/source';
 import type { ProjectContext, ReviewLevel, SourceSnapshot } from '../contracts/snapshot';
-import { compactJsonBytes } from '../context/compact-json';
+import { usesExpandedReportEnvelope } from '../resources/policy';
+import { compactJsonBytes, expandedReportSize } from '../context/compact-json';
 import { QueryBudget } from '../context/budget';
 import { ownedEvidencePlan } from '../evidence/verification';
 import { ownedKnowledge, prepareOwnedObservations, type NodeIndex } from '../graph/nodes';
@@ -55,10 +56,10 @@ export interface SyncCandidateInput extends SyncReviewMetadata {
 export interface SyncApprovalDecision { fingerprint: string; reason: string; status: 'pending' | 'synced' }
 export const yamlBytes = (data: unknown): Buffer => Buffer.from(serializeYaml(data));
 
-export function reportBytes(value: unknown): Buffer {
-  const candidate = activeCandidateBudget();
+export function checkReportSize(value: unknown, candidate = activeCandidateBudget()): number {
   let work = 256 * 1024 * 1024;
-  const size = compactJsonBytes(value, cost => {
+  const size = candidate && usesExpandedReportEnvelope(candidate.policy)
+    ? expandedReportSize(value, candidate, 'SYNC_LIMIT') : compactJsonBytes(value, cost => {
     if ((work -= cost) < 0) return false;
     candidate?.charge('work.codec_bytes', cost, 'SYNC_LIMIT', 'Incremental report and fingerprint processing work.');
     return true;
@@ -66,10 +67,24 @@ export function reportBytes(value: unknown): Buffer {
   if (size === null) return limit('Incremental report processing work.');
   if (candidate) candidate.check('review.report_bytes', size, 'exact', 'SYNC_LIMIT', 'Incremental report bytes.');
   else if (size > REPORT_LIMIT) return limit('Incremental report bytes.');
-  return Buffer.from(JSON.stringify(value, (_key, child: unknown) =>
-    child && typeof child === 'object' && !Array.isArray(child)
-      ? Object.fromEntries(Object.keys(child).sort().map(key => [key, (child as Record<string, unknown>)[key]]))
-      : child));
+  return size;
+}
+
+export function reportBytes(value: unknown): Buffer {
+  const size = checkReportSize(value);
+  const candidate = activeCandidateBudget();
+  const expanded = candidate && usesExpandedReportEnvelope(candidate.policy) ? candidate : undefined;
+  const release = expanded?.reserve('retained.codec_input_bytes', size, 'SYNC_LIMIT', 'Canonical report buffer.');
+  try {
+    const releaseText = expanded?.reserve('retained.codec_emission_bytes', 2 * size, 'SYNC_LIMIT', 'Canonical report string.');
+    try {
+      expanded?.charge('work.codec_bytes', size, 'SYNC_LIMIT', 'Canonical report encoding bytes.');
+      return Buffer.from(JSON.stringify(value, (_key, child: unknown) =>
+        child && typeof child === 'object' && !Array.isArray(child)
+          ? Object.fromEntries(Object.keys(child).sort().map(key => [key, (child as Record<string, unknown>)[key]]))
+          : child));
+    } finally { releaseText?.(); }
+  } finally { release?.(); }
 }
 
 export function captureCandidate(input: unknown): SyncCandidateInput {
