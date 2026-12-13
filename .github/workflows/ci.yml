@@ -8,7 +8,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        include:
+          - {os: ubuntu-latest, platform: linux, arch: x64}
+          - {os: windows-latest, platform: win32, arch: x64}
+          - {os: macos-latest, platform: darwin, arch: arm64}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -42,10 +45,15 @@ jobs:
           }
           Write-Host "C1 .NET SDK $version"
           Add-Content -LiteralPath $env:GITHUB_ENV -Encoding utf8 -Value "IP18_C1_DOTNET=$dotnet"
+      - name: Verify the Node runtime architecture
+        env:
+          EXPECT_PLATFORM: ${{ matrix.platform }}
+          EXPECT_ARCH: ${{ matrix.arch }}
+        run: node -e "const a=require('node:assert/strict'); a.equal(process.platform,process.env.EXPECT_PLATFORM); a.equal(process.arch,process.env.EXPECT_ARCH); a.equal(process.versions.node.split('.')[0],'24'); console.log(process.platform,process.arch,process.version)"
       - run: npm ci
       - run: npm run typecheck
       - run: npm run build
-      - run: npm test
+      - run: node --test --test-concurrency=4 tests/*.test.cjs
       - run: node dist/cli.js --version
       - run: node dist/cli.js --help
       - uses: actions/setup-python@v6
@@ -53,3 +61,6 @@ jobs:
           python-version: '3.12'
       - name: Verify the installed npm package
         run: python .github/scripts/verify-release-package.py
+      - name: Check native macOS RSS sampling
+        if: matrix.platform == 'darwin'
+        run: python -B .github/scripts/ip20-macos-rss-probe.py

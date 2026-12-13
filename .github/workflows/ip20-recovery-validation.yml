@@ -1,0 +1,64 @@
+name: IP-20 private recovery validation
+on:
+  push:
+    branches: ['ci-validation/ip20-e-*']
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  recovery:
+    if: github.event.repository.private
+    environment: ip20-private-validation
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-latest, platform: linux, arch: x64}
+          - {os: windows-latest, platform: win32, arch: x64}
+          - {os: macos-latest, platform: darwin, arch: arm64}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Verify runtime and approved artifact input
+        shell: pwsh
+        env:
+          EXPECT_PLATFORM: ${{ matrix.platform }}
+          EXPECT_ARCH: ${{ matrix.arch }}
+          HISTORY_RUN_ID: ${{ vars.IP20_HISTORY_RUN_ID }}
+        run: |
+          node -e "const a=require('node:assert/strict'); a.equal(process.platform,process.env.EXPECT_PLATFORM); a.equal(process.arch,process.env.EXPECT_ARCH); a.equal(process.versions.node.split('.')[0],'24'); console.log(process.platform,process.arch,process.version)"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($env:HISTORY_RUN_ID -notmatch '^[1-9][0-9]{0,19}$') { throw 'Set IP20_HISTORY_RUN_ID to the approved private artifact run ID.' }
+      - run: npm ci
+      - run: npm run build
+      - name: Retrieve approved historical packages
+        uses: actions/download-artifact@v4
+        with:
+          name: ip20-historical-packages
+          path: ${{ runner.temp }}/ip20-history
+          repository: ${{ github.repository }}
+          run-id: ${{ vars.IP20_HISTORY_RUN_ID }}
+          github-token: ${{ github.token }}
+      - name: Run required recovery controls
+        shell: pwsh
+        run: |
+          python -B .github/scripts/ip20-recovery-validation.py --artifact-dir (Join-Path $env:RUNNER_TEMP ip20-history) --out (Join-Path $env:RUNNER_TEMP ip20-recovery-receipts)
+      - name: Retain recovery receipts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ip20-recovery-${{ matrix.platform }}-${{ matrix.arch }}
+          path: ${{ runner.temp }}/ip20-recovery-receipts
+          if-no-files-found: warn
