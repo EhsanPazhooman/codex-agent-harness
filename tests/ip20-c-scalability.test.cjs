@@ -5,8 +5,9 @@ const os=require('node:os');
 const path=require('node:path');
 const {resolveProjectRoot,resolveRelative,DirectoryObservationIndex}=require('../dist/infrastructure/paths');
 const {scanSourceInventory}=require('../dist/source/inventory');
+const {OperationBudget}=require('../dist/resources/budget');
 const crypto=require('node:crypto');
-const {resourceRegistry,resolveEffectivePolicy}=require('../dist/resources/policy');
+const {candidateRecoveryPolicy,resourceRegistry,resolveEffectivePolicy}=require('../dist/resources/policy');
 const scope={include:['**'],exclude:[]};
 test('analyzer ceilings have explicit central Legacy admission values',()=>{
  const policy=resolveEffectivePolicy();
@@ -16,6 +17,18 @@ test('analyzer ceilings have explicit central Legacy admission values',()=>{
  assert.equal(resourceRegistry['analysis.sfc_characters'].unit,'characters');
 });
 async function fixture(t){const root=await fs.mkdtemp(path.join(os.tmpdir(),'ip20-c-'));t.after(()=>fs.rm(root,{recursive:true,force:true}));return root;}
+
+function holdDirectoryTimes(t, absolute, original) {
+ const lstat=fs.lstat;
+ t.mock.method(fs,'lstat',async (name,...args)=>{
+  const stat=await lstat(name,...args);
+  if(name===absolute && args[0]?.bigint) {
+   stat.mtimeNs=original.mtimeNs;
+   stat.ctimeNs=original.ctimeNs;
+  }
+  return stat;
+ });
+}
 
 test('directory observations are reused only while identity and change stamps match',async t=>{
  const dir=await fixture(t); await fs.mkdir(path.join(dir,'pkg')); await fs.writeFile(path.join(dir,'pkg','a.ts'),'a');
@@ -41,9 +54,71 @@ test('finite directory admission is enforced even when a cached observation exis
 test('unbounded cached lookups reuse observations without hiding newly introduced names',async t=>{
  const dir=await fixture(t); await fs.mkdir(path.join(dir,'pkg')); await fs.writeFile(path.join(dir,'pkg','a.ts'),'a');
  const root=await resolveProjectRoot(dir),index=new DirectoryObservationIndex();
- index.remember('pkg',await fs.lstat(path.join(dir,'pkg'),{bigint:true}),await fs.readdir(path.join(dir,'pkg')));
- await fs.writeFile(path.join(dir,'pkg','b.ts'),'b');
- assert.equal(await resolveRelative(root,'pkg/b.ts',false,Infinity,undefined,index),path.join(root.canonical,'pkg','b.ts'));
+ const pkg=path.join(root.canonical,'pkg');
+ const before=await fs.lstat(pkg,{bigint:true});
+ index.remember('',await fs.lstat(root.canonical,{bigint:true}),['pkg']);
+ index.remember('pkg',before,['a.ts']);
+ holdDirectoryTimes(t,pkg,before);
+ await fs.writeFile(path.join(pkg,'b.ts'),'b');
+ assert.deepEqual((await fs.readdir(pkg)).sort(),['a.ts','b.ts']);
+ const readdir=t.mock.method(fs,'readdir');
+ assert.equal(await resolveRelative(root,'pkg/b.ts',false,Infinity,undefined,index),path.join(pkg,'b.ts'));
+ assert.equal(readdir.mock.callCount(),1);
+ assert.equal(await resolveRelative(root,'pkg/a.ts',false,Infinity,undefined,index),path.join(pkg,'a.ts'));
+ assert.equal(await resolveRelative(root,'pkg/b.ts',false,Infinity,undefined,index),path.join(pkg,'b.ts'));
+ assert.equal(readdir.mock.callCount(),1,'warm exact hits still reuse the listing');
+ const candidate=await resolveRelative(root,'pkg/c.ts',true,Infinity,undefined,index);
+ assert.equal(candidate,path.join(pkg,'c.ts'));
+ assert.equal(readdir.mock.callCount(),2,'a cached miss must recheck absence before returning a missing leaf');
+});
+
+test('same-stamp candidate refresh charges real entries and keeps finite admission',async t=>{
+ const dir=await fixture(t);
+ const root=await resolveProjectRoot(dir);
+ const pkg=path.join(root.canonical,'pkg');
+ await fs.mkdir(pkg);
+ await fs.writeFile(path.join(pkg,'a.ts'),'a');
+ const before=await fs.lstat(pkg,{bigint:true});
+ const budget=new OperationBudget('analysis.structure',candidateRecoveryPolicy());
+ const index=new DirectoryObservationIndex({budget,phase:'analysis'});
+ index.remember('',await fs.lstat(root.canonical,{bigint:true}),['pkg']);
+ index.remember('pkg',before,['a.ts']);
+ holdDirectoryTimes(t,pkg,before);
+ await fs.writeFile(path.join(pkg,'b.ts'),'b');
+ await assert.rejects(resolveRelative(root,'pkg/b.ts',false,1,undefined,index),{code:'DIRECTORY_LIMIT'});
+ assert.equal(budget.usage('analysis.directory_entries').used,2);
+ assert.equal(budget.usage('work.directory_lookups').used,2);
+ assert.equal(budget.usage('retained.directory_entries').used,1);
+ assert.equal(await resolveRelative(root,'pkg/b.ts',false,2,undefined,index),path.join(pkg,'b.ts'));
+ assert.equal(await resolveRelative(root,'pkg/a.ts',false,2,undefined,index),path.join(pkg,'a.ts'));
+ assert.equal(budget.usage('analysis.directory_entries').used,4);
+ assert.equal(budget.usage('work.directory_lookups').used,6);
+ assert.equal(budget.usage('retained.directory_entries').used,3);
+ index.clear();
+ assert.equal(budget.usage('retained.directory_entries').used,0);
+});
+
+test('same-stamp case-only rename resolves the new spelling and refuses the old one',async t=>{
+ const dir=await fixture(t);
+ const root=await resolveProjectRoot(dir);
+ const pkg=path.join(root.canonical,'pkg');
+ await fs.mkdir(pkg);
+ const old=path.join(pkg,'a.ts'), renamed=path.join(pkg,'A.ts');
+ await fs.writeFile(old,'a');
+ const before=await fs.lstat(pkg,{bigint:true});
+ const index=new DirectoryObservationIndex();
+ index.remember('pkg',before,['a.ts']);
+ holdDirectoryTimes(t,pkg,before);
+ await fs.rename(old,path.join(pkg,'temporary.ts'));
+ await fs.rename(path.join(pkg,'temporary.ts'),renamed);
+ const oldStillResolves=await fs.realpath(old).then(()=>true,error=>{
+  if(error.code!=='ENOENT') throw error;
+  return false;
+ });
+ await assert.rejects(resolveRelative(root,'pkg/a.ts',false,Infinity,undefined,index),
+  {code:oldStillResolves?'PATH_CASE_MISMATCH':'FILE_READ_FAILURE'});
+ assert.equal(await resolveRelative(root,'pkg/A.ts',false,Infinity,undefined,index),renamed);
+ await assert.rejects(resolveRelative(root,'pkg/a.ts',false,Infinity,undefined,index),{code:'PATH_CASE_MISMATCH'});
 });
 
 test('directory replacement invalidates an operation-scoped listing',async t=>{

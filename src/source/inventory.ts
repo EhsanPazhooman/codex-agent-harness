@@ -168,7 +168,8 @@ async function scanDirectories(root: ProjectRoot, scope: ReturnType<typeof canon
         const code = (error as NodeJS.ErrnoException)?.code;
         if (code === 'INVALID_PROJECT_ROOT') throw error;
         if (code === 'BINARY_SOURCE') { exclusions.binary++; return; }
-        if (code === 'FILE_TOO_LARGE') entry.read_status = 'oversized';
+        if (code === 'PATH_CASE_COLLISION') issues.push({code:'case_collision',...(dir ? {path:dir} : {})});
+        else if (code === 'FILE_TOO_LARGE') entry.read_status = 'oversized';
         else if (code === 'FILE_NOT_FOUND' || code === 'ENOENT') entry.read_status = (await confirmedMissing(root, identity, rootIdentity, directoryIndex.laboratory ? directoryIndex : undefined)) ? 'disappeared' : 'unresolved';
         else if (code === 'FILE_READ_FAILURE' || code === 'EACCES' || code === 'EPERM') entry.read_status = 'unreadable';
         else entry.read_status = 'unresolved';

@@ -46,6 +46,7 @@ export async function loadKnowledgeRepository(callerRoot: ProjectRoot, hooks: Kn
   const checkUpgrade = () => guardUpgradeMarker(root)();
   await checkUpgrade();
   const tracked = new Map<string, Identity>();
+  const listings = new Map<string, readonly string[]>();
   async function check(identity:string, expected?:Identity): Promise<Identity> {
    const absolute = identity ? await resolveRelative(root,identity,false,KNOWLEDGE_MAX_ENTRIES,countPathEntry,directoryIndex) : root.canonical;
    const stat = await fs.lstat(absolute);
@@ -67,6 +68,10 @@ export async function loadKnowledgeRepository(callerRoot: ProjectRoot, hooks: Kn
    }
    await checkAll(); names.sort(cmp);
    const folded = new Set<string>(); for (const name of names) { const key=name.toLowerCase(); if (folded.has(key)) return stop('invalid','case_collision'); folded.add(key); }
+   const initial = listings.get(identity);
+   if (initial) {
+    if (names.length !== initial.length || names.some((name,i)=>name!==initial[i])) return stop('inaccessible','directory_changed');
+   } else listings.set(identity,names);
    return names;
   }
   async function proveMissing(parent:string, name:string): Promise<void> {
@@ -142,6 +147,9 @@ export async function loadKnowledgeRepository(callerRoot: ProjectRoot, hooks: Kn
    records.push({path:c.identity,record});
   }
   await hooks.beforeFinish?.(); await checkUpgrade(); await checkAll();
+  // The paths read above were chosen from physical listings. Confirm those
+  // same namespaces once before loading an index, even if the stamps agree.
+  for (const identity of listings.keys()) await entries(identity);
   for (const [identity,old] of observed) {
    const file=await resolveRelative(root,identity,false,KNOWLEDGE_MAX_ENTRIES,countPathEntry,directoryIndex); const now=await fs.lstat(file);
    if (!now.isFile() || now.isSymbolicLink() || now.dev!==old.dev || now.ino!==old.ino || now.size!==old.size || now.mtimeMs!==old.mtimeMs || now.ctimeMs!==old.ctimeMs) return stop('inaccessible','file_changed');

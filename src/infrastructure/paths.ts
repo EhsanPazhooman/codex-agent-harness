@@ -130,15 +130,21 @@ export class DirectoryObservationIndex {
       throw error;
     }
   }
-  match(identity: string, stat: import('node:fs').BigIntStats, name: string, limit: number): string | null | undefined {
+  match(identity: string, stat: import('node:fs').BigIntStats, name: string, limit: number): string | undefined {
     const listing = this.#directories.get(identity);
     if (!listing) return undefined;
     if (!sameStamp(listing.stamp, stamp(stat))) {
       this.invalidate(identity);
       return undefined;
     }
+    const matches = listing.folded.get(name.toLowerCase());
+    // An unchanged stamp does not prove that a missing or differently cased name is still absent.
+    if (matches?.length !== 1 || matches[0] !== name) {
+      this.invalidate(identity);
+      return undefined;
+    }
     this.checkCardinality(listing.count,limit);
-    return exactEntry(listing.folded.get(name.toLowerCase()) ?? [],name);
+    return name;
   }
   invalidate(identity: string): void {
     this.#directories.get(identity)?.release();
@@ -220,6 +226,10 @@ export async function resolveRelative(root: ProjectRoot, identity: string, allow
     if (stat.isSymbolicLink()) throw new InfrastructureError('SYMLINK_REJECTED', 'Symbolic links and junctions are not permitted.');
     const canonical = await fs.realpath(current).catch(() => { throw new InfrastructureError('FILE_READ_FAILURE', 'Unable to resolve path.'); });
     if (!isContained(root.canonical, canonical)) throw new InfrastructureError('PATH_OUTSIDE_ROOT', 'Path resolves outside the project root.');
+    const actualName = path.basename(canonical);
+    if (actualName !== match && actualName.toLowerCase() === match.toLowerCase()) {
+      throw new InfrastructureError('PATH_CASE_MISMATCH', 'Path casing does not match the filesystem.');
+    }
     onComponent?.(parts.slice(0, i + 1).join('/'), stat);
   }
   return current;
