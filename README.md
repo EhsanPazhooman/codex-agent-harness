@@ -54,8 +54,30 @@ node dist/cli.js --help
 node dist/cli.js --version
 ```
 
+
 ## Documentation
 
-### Comprehensive Guides
+### Comprehensive Framework Guide
 
-- [Framework Guide v0.1.0 (Persian)](docs/guides/fa/Codex-Agent-Harness-v0.1.0-Guide-fa.md)
+The comprehensive framework guide provides an in-depth understanding of Codex Agent Harness, including its design philosophy, architecture, knowledge model, Core mechanisms, and controlled software development workflows.
+
+- [Comprehensive Framework Guide v0.1.0 (Persian)](docs/guides/fa/Codex-Agent-Harness-v0.1.0-Guide-fa.md)
+
+### Practical Case Study — Cart Demo
+
+Cart Demo is a tested sample project demonstrating the practical application of the framework throughout a software development lifecycle, from initial project understanding to requirement approval, implementation, verification, and knowledge synchronization.
+
+The case study demonstrates:
+
+- Project initialization and Knowledge Bootstrap.
+- Semantic and structural graphs.
+- Requirement Lifecycle management.
+- Context and Impact analysis.
+- Evidence-based verification.
+- Reviewed transactional Knowledge synchronization.
+
+[Download the Cart Demo sample project (.zip)](docs/guides/fa/cart-demo.zip)
+
+For developers, contributors, and technical stakeholders seeking to understand the framework, reading the comprehensive guide alongside the sample project is recommended.
+
+> **Version note:** The comprehensive guide and Cart Demo case study are based on v0.1.0. They illustrate the foundational architecture and development methodology of the framework but do not cover all changes introduced in the v0.2.0 release candidate.
