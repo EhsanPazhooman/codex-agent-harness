@@ -53,3 +53,9 @@ npm test
 node dist/cli.js --help
 node dist/cli.js --version
 ```
+
+## Documentation
+
+### Comprehensive Guides
+
+- [Framework Guide v0.1.0 (Persian)](docs/guides/fa/framework-guide-v0.1.0.md)
