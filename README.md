@@ -58,4 +58,4 @@ node dist/cli.js --version
 
 ### Comprehensive Guides
 
-- [Framework Guide v0.1.0 (Persian)](docs/guides/fa/framework-guide-v0.1.0.md)
+- [Framework Guide v0.1.0 (Persian)](docs/guides/fa/Codex-Agent-Harness-v0.1.0-Guide-fa.md)
